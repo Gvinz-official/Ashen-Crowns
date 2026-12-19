@@ -1,0 +1,21 @@
+# Godot 4
+.godot/
+/android/
+*.translation
+export_presets.cfg
+export_credentials.cfg
+
+# Builds
+/builds/
+*.x86_64
+*.exe
+*.pck
+
+# Python
+__pycache__/
+*.pyc
+
+# OS / editors
+.DS_Store
+.vscode/
+*.tmp

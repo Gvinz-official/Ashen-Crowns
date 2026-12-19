@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/world_map.gd" id="1_world"]
+[ext_resource type="TileSet" path="res://assets/tilesets/terrain_tileset.tres" id="2_tiles"]
+
+[node name="World" type="Node2D"]
+script = ExtResource("1_world")
+
+[node name="Terrain" type="Node2D" parent="."]
+
+[node name="WaterLayer" type="TileMapLayer" parent="Terrain"]
+tile_set = ExtResource("2_tiles")
+
+[node name="SandLayer" type="TileMapLayer" parent="Terrain"]
+tile_set = ExtResource("2_tiles")
+
+[node name="DirtLayer" type="TileMapLayer" parent="Terrain"]
+tile_set = ExtResource("2_tiles")
+
+[node name="GrassLayer" type="TileMapLayer" parent="Terrain"]
+tile_set = ExtResource("2_tiles")
+
+[node name="ForestFloorLayer" type="TileMapLayer" parent="Terrain"]
+tile_set = ExtResource("2_tiles")
+
+[node name="Objects" type="Node2D" parent="."]
+y_sort_enabled = true
