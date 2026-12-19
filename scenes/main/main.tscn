@@ -4,11 +4,19 @@
 [ext_resource type="PackedScene" path="res://scenes/world/world.tscn" id="2_world"]
 [ext_resource type="Script" path="res://scripts/camera/rts_camera.gd" id="3_camera"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="4_hud"]
+[ext_resource type="Script" path="res://scripts/economy/resource_ledger.gd" id="5_ledger"]
+[ext_resource type="Script" path="res://scripts/units/selection_controller.gd" id="6_selection"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
 
+[node name="ResourceLedger" type="Node" parent="."]
+script = ExtResource("5_ledger")
+
 [node name="World" parent="." instance=ExtResource("2_world")]
+
+[node name="SelectionController" type="Node2D" parent="."]
+script = ExtResource("6_selection")
 
 [node name="Camera" type="Camera2D" parent="."]
 script = ExtResource("3_camera")

@@ -23,5 +23,7 @@ tile_set = ExtResource("2_tiles")
 [node name="ForestFloorLayer" type="TileMapLayer" parent="Terrain"]
 tile_set = ExtResource("2_tiles")
 
+[node name="GroundFX" type="Node2D" parent="."]
+
 [node name="Objects" type="Node2D" parent="."]
 y_sort_enabled = true
