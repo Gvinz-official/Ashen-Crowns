@@ -44,6 +44,9 @@ var _forest_noise := FastNoiseLite.new()
 var _detail_noise := FastNoiseLite.new()
 var _region_noise := FastNoiseLite.new()
 var _center: Vector2
+## Road and ford cells: props are never placed on them, so every road
+## stays open end to end.
+var _road_cells: Dictionary = {}
 
 
 func _init(size: Vector2i, seed_value: int) -> void:
@@ -205,6 +208,7 @@ func _carve_path(data: MapData, from: Vector2i, to: Vector2i) -> void:
 func _paint_path_cell(data: MapData, cell: Vector2i) -> void:
 	if not data.is_inside(cell):
 		return
+	_road_cells[cell] = true
 	data.set_terrain(cell, T.SAND if data.get_terrain(cell) == T.WATER else T.DIRT)
 
 
@@ -273,7 +277,7 @@ func _scatter_props(data: MapData) -> void:
 		for x in map_size.x:
 			var cell := Vector2i(x, y)
 			var terrain := data.get_terrain(cell)
-			if terrain == T.WATER or terrain == T.DIRT or _near_poi(data, cell, 2):
+			if terrain == T.WATER or terrain == T.DIRT or _road_cells.has(cell) or _near_poi(data, cell, 2):
 				continue
 			var offset := Vector2(_rng.randf_range(-10, 10), _rng.randf_range(-4, 4))
 			var roll := _rng.randf()

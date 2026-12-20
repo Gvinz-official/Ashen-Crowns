@@ -29,6 +29,11 @@ var is_constructed: bool = true
 ## Worker-seconds of labour invested so far.
 var build_progress: float = 0.0
 
+## Owner team (0 = player). Storage, housing and training belong to it.
+var team: int = Unit.PLAYER_TEAM
+## Colour applied to the sprites to tell factions apart.
+var team_tint: Color = Color.WHITE
+
 var _ledger: ResourceLedger
 var _world: WorldMap
 var _builders: Array[Node] = []
@@ -46,10 +51,23 @@ var rally_point: Vector2
 static var _unit_data_cache: Dictionary = {}   # PackedScene -> UnitData
 
 
-func setup(center: Vector2i, ledger: ResourceLedger, world: WorldMap = null) -> void:
+func setup(center: Vector2i, ledger: ResourceLedger, world: WorldMap = null,
+		owner_team: int = Unit.PLAYER_TEAM) -> void:
 	center_cell = center
 	_ledger = ledger
 	_world = world
+	team = owner_team
+	team_tint = Unit.TEAM_TINTS.get(team, Color.WHITE)
+
+
+func _ready() -> void:
+	for child in get_children():
+		if child is Sprite2D:
+			(child as Sprite2D).self_modulate = team_tint
+
+
+func get_ledger() -> ResourceLedger:
+	return _ledger
 
 
 func get_display_name() -> String:
@@ -137,8 +155,8 @@ func get_train_error(scene: PackedScene) -> String:
 		return "Здесь этого не обучить"
 	if queue.size() >= MAX_QUEUE:
 		return "Очередь заполнена (%d)" % MAX_QUEUE
-	var population := get_tree().get_nodes_in_group(&"player_units").size()
-	if population + _queued_population() >= _world.get_population_capacity():
+	var population := Unit.count_team(get_tree(), team)
+	if population + _queued_population() >= _world.get_population_capacity(team):
 		return "Нет свободного жилья — постройте дом"
 	var cost := unit_data_of(scene).cost
 	if not _ledger.can_afford(cost):
@@ -189,8 +207,8 @@ func _process(delta: float) -> void:
 		return
 	# Finished: step out only if there is housing (queued earlier, a house
 	# may have been lost or units recruited elsewhere since).
-	var population := get_tree().get_nodes_in_group(&"player_units").size()
-	if population >= _world.get_population_capacity():
+	var population := Unit.count_team(get_tree(), team)
+	if population >= _world.get_population_capacity(team):
 		if not waiting_for_housing:
 			waiting_for_housing = true
 			queue_changed.emit(self)
@@ -198,7 +216,7 @@ func _process(delta: float) -> void:
 	waiting_for_housing = false
 	var scene: PackedScene = queue.pop_front()
 	train_progress = 0.0
-	var unit := _world.spawn_unit(scene, _world.free_cell_near(self))
+	var unit := _world.spawn_unit(scene, _world.free_cell_near(self), team)
 	if has_rally_point:
 		unit.command_move(rally_point)
 	queue_changed.emit(self)
@@ -272,7 +290,7 @@ func _finish_construction() -> void:
 	for sprite: Sprite2D in _sprite_offsets:
 		sprite.region_enabled = false
 		sprite.offset = _sprite_offsets[sprite]
-		sprite.self_modulate = Color.WHITE
+		sprite.self_modulate = team_tint
 	_sprite_offsets.clear()
 	if _overlay:
 		_overlay.queue_free()
@@ -289,7 +307,7 @@ func _apply_construction_look() -> void:
 		var visible_h := floorf(size.y * ratio)
 		sprite.region_rect = Rect2(0, size.y - visible_h, size.x, visible_h)
 		sprite.offset = _sprite_offsets[sprite] + Vector2(0, size.y - visible_h)
-		sprite.self_modulate = Color(0.95, 0.85, 0.7, 0.85)
+		sprite.self_modulate = Color(0.95, 0.85, 0.7, 0.85) * team_tint
 	if _overlay:
 		_overlay.queue_redraw()
 

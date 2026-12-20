@@ -32,6 +32,8 @@ var _cooldown: float = 0.0
 var _scan: float = 0.0
 var _repath: float = 0.0
 var _swing: float = 0.0
+## Target cell the current chase path leads to.
+var _chase_cell: Vector2i = Vector2i(-1, -1)
 
 
 func _ready() -> void:
@@ -139,9 +141,11 @@ func _engage(delta: float) -> void:
 	if dist <= CLOSE_CHASE and _step_towards(target.global_position, delta):
 		return
 	_repath -= delta
-	if _repath <= 0.0 or not is_moving():
+	# Re-plan only when needed: no path, or the target moved to another cell.
+	if not is_moving() or (_repath <= 0.0 and target.get_cell() != _chase_cell):
 		_repath = REPATH_INTERVAL
-		var path := world.nav.find_path_to_adjacent(get_cell(), [target.get_cell()])
+		_chase_cell = target.get_cell()
+		var path := world.nav.find_path_to_adjacent(get_cell(), [_chase_cell])
 		if follow_cell_path(path):
 			skip_first_waypoint()
 		elif dist > CLOSE_CHASE:
@@ -180,9 +184,8 @@ func _step_towards(point: Vector2, delta: float) -> bool:
 func _find_enemy(reach: float) -> Unit:
 	var best: Unit = null
 	var best_d := reach
-	for node in get_tree().get_nodes_in_group(&"units"):
-		var other := node as Unit
-		if other.is_dead or not is_enemy_of(other):
+	for other in world.units_near(global_position, reach):
+		if not is_enemy_of(other):
 			continue
 		var d := global_position.distance_to(other.global_position)
 		if d <= best_d:

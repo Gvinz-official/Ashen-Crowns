@@ -13,6 +13,11 @@ signal health_changed(unit: Unit, health: int, max_health: int)
 signal died(unit: Unit)
 
 const PLAYER_TEAM := 0
+## Sprite tint per team so factions read apart (player and bandits keep
+## their own palettes; the Stone Alliance is a cold slate blue).
+const TEAM_TINTS := {
+	2: Color(0.62, 0.72, 0.98),
+}
 ## Rings searched for the closest reachable cell to an unreachable order.
 const MAX_DETOUR_RADIUS := 8
 ## Soft separation: standing units closer than this drift apart so a group
@@ -56,6 +61,8 @@ var _bar: Node2D
 
 func _ready() -> void:
 	add_to_group(&"units")
+	add_to_group(team_group(team))
+	_sprite.self_modulate = TEAM_TINTS.get(team, Color.WHITE)
 	if team == PLAYER_TEAM:
 		add_to_group(&"player_units")
 	else:
@@ -99,6 +106,15 @@ func is_selected() -> bool:
 	return _selected
 
 
+static func team_group(t: int) -> StringName:
+	return StringName("team_%d" % t)
+
+
+## Living units of team `t`.
+static func count_team(tree: SceneTree, t: int) -> int:
+	return tree.get_nodes_in_group(team_group(t)).size()
+
+
 func is_enemy_of(other: Unit) -> bool:
 	return other != null and other.team != team
 
@@ -128,7 +144,7 @@ func die() -> void:
 		return
 	is_dead = true
 	health = 0
-	for group: StringName in [&"units", &"player_units", &"workers"]:
+	for group: StringName in [&"units", &"player_units", &"workers", team_group(team)]:
 		if is_in_group(group):
 			remove_from_group(group)
 	stop_moving()
@@ -290,10 +306,10 @@ func _can_be_pushed() -> bool:
 
 func _separate(delta: float) -> void:
 	var push := Vector2.ZERO
-	for node in get_tree().get_nodes_in_group(&"units"):
-		if node == self:
+	for other in world.units_near(global_position, SEPARATION_RADIUS):
+		if other == self:
 			continue
-		var away := global_position - (node as Unit).global_position
+		var away := global_position - other.global_position
 		var d := away.length()
 		if d >= SEPARATION_RADIUS:
 			continue

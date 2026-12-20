@@ -276,7 +276,8 @@ func get_queue_button(index: int) -> Button:
 
 func _refresh_production() -> void:
 	var trainer: Building = null
-	if _selection.size() == 1 and _selection[0] is Building and (_selection[0] as Building).can_train():
+	if _selection.size() == 1 and _selection[0] is Building and (_selection[0] as Building).can_train() \
+			and (_selection[0] as Building).team == Unit.PLAYER_TEAM:
 		trainer = _selection[0]
 	_production_bar.visible = trainer != null
 	if trainer == null:
@@ -423,7 +424,8 @@ func _refresh_selection() -> void:
 		var only := _selection[0]
 		_unit_name.text = only.get_display_name()
 		_unit_status.text = only.get_status_text()
-		_cancel_build_button.visible = only is Building and not (only as Building).is_constructed
+		_cancel_build_button.visible = only is Building and not (only as Building).is_constructed \
+			and (only as Building).team == Unit.PLAYER_TEAM
 		return
 	_cancel_build_button.visible = false
 	_unit_name.text = "Выбрано: %d (%s)" % [_selection.size(), _count_text(func(n: Node2D) -> String: return n.get_display_name())]

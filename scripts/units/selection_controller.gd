@@ -321,7 +321,8 @@ func _left_click(world_pos: Vector2, shift: bool, double: bool) -> void:
 ## The selected building if it trains units (rally point target).
 func _selected_trainer() -> Building:
 	var only := get_selected()
-	if _selection.size() == 1 and only is Building and (only as Building).can_train():
+	if _selection.size() == 1 and only is Building and (only as Building).can_train() \
+			and (only as Building).team == Unit.PLAYER_TEAM:
 		return only as Building
 	return null
 
@@ -409,6 +410,11 @@ func issue_order(world_pos: Vector2, building_click_selects: bool = false) -> bo
 		return true
 
 	var building := _world.pick_building(world_pos)
+	if building != null and building.team != Unit.PLAYER_TEAM:
+		building = null if not building_click_selects else building
+		if building != null:
+			select(building)   # inspect an enemy building
+			return false
 	if building != null and not workers.is_empty():
 		var ordered := false
 		if not building.is_constructed:

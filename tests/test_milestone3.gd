@@ -100,6 +100,7 @@ func _snapshot() -> Dictionary:
 func _run() -> void:
 	print("Milestone 3 tests")
 	_main = (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
+	_main.spawn_rival = false   # this suite tests other systems; the AI has test_ai.gd
 	root.add_child(_main)
 	await process_frame
 	await process_frame
@@ -145,8 +146,14 @@ func _run() -> void:
 			if water.x < 0 and x > 2 and y > 2 and _world.map_data.get_terrain(Vector2i(x, y)) == TerrainTypes.Type.WATER:
 				water = Vector2i(x, y)
 	_check(_world.get_placement_error(house, water) == "Нельзя строить на воде", "cannot build on water")
-	var tree := _world.find_resources_near(W, center, 20)[0]
-	_check(_world.get_placement_error(house, tree.cell) == "Мешают деревья или камни", "cannot build on trees")
+	# The nearest tree whose footprint has no other obstacle (building, road
+	# edge with units...), so the check isolates the tree rule.
+	var tree_error := ""
+	for tree in _world.find_resources_near(W, center, 20):
+		tree_error = _world.get_placement_error(house, tree.cell)
+		if tree_error in ["Мешают деревья или камни", ""]:
+			break
+	_check(tree_error == "Мешают деревья или камни", "cannot build on trees (%s)" % tree_error)
 	# Footprint origin on the worker's cell, extending away from the hall.
 	var unit_cell := _workers()[0].get_cell() + Vector2i(1, 1)
 	_check(_world.get_placement_error(house, unit_cell) == "Мешают юниты",

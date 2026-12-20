@@ -32,6 +32,7 @@ var _image: Image
 var _texture: ImageTexture
 var _timer: float = 0.0
 var _enabled: bool = true
+var _stamps: Dictionary = {}           # radius -> Array[Vector2i]
 
 
 func setup(world: WorldMap) -> void:
@@ -86,11 +87,16 @@ func update_now() -> void:
 	if _world == null:
 		return
 	var now := {}
+	# One stamp per (cell, radius): a crowd in one cell costs one source.
+	var sources := {}
 	for node in get_tree().get_nodes_in_group(&"player_units"):
 		var unit := node as Unit
-		_add_vision(now, unit.global_position, unit.data.sight_range)
+		sources[Vector3i(unit.get_cell().x, unit.get_cell().y, int(unit.data.sight_range))] = true
 	for b in _world.get_buildings():
-		_add_vision(now, b.global_position, BUILDING_SIGHT)
+		if b.team == Unit.PLAYER_TEAM:
+			sources[Vector3i(b.center_cell.x, b.center_cell.y, int(BUILDING_SIGHT))] = true
+	for src: Vector3i in sources:
+		_stamp(now, Vector2i(src.x, src.y), src.z)
 
 	var dirty := {}
 	for cell: Vector2i in _visible_cells:
@@ -107,24 +113,42 @@ func update_now() -> void:
 			chunks.append(c)
 		chunks_changed.emit(chunks)
 
-	# Enemies are only drawn (and clickable) where the player sees them.
+	# Enemies are only drawn (and clickable) where the player sees them;
+	# enemy buildings stay on the map once their ground is explored.
 	for node in get_tree().get_nodes_in_group(&"units"):
 		var unit := node as Unit
 		if unit.team != Unit.PLAYER_TEAM:
 			unit.visible = is_visible_cell(_world.world_to_cell(unit.global_position))
+	for b in _world.get_buildings():
+		if b.team != Unit.PLAYER_TEAM:
+			b.visible = is_explored(b.center_cell)
 	visibility_updated.emit()
 
 
-func _add_vision(into: Dictionary, pos: Vector2, radius: float) -> void:
-	var center := _world.world_to_cell(pos)
-	var r := ceili(radius / 32.0) + 1
+## Marks the cells within `radius` (world pixels) of `center` visible,
+## using a precomputed offset stamp per radius.
+func _stamp(into: Dictionary, center: Vector2i, radius: int) -> void:
+	for offset: Vector2i in _offsets_for(radius):
+		var cell := center + offset
+		if cell.x >= 0 and cell.y >= 0 and cell.x < _size.x and cell.y < _size.y:
+			into[cell] = true
+
+
+## Cell offsets whose centres lie within `radius` of the origin cell's
+## centre. Distances between cell centres do not depend on position, so
+## this is computed once per radius (through the TileMapLayer geometry).
+func _offsets_for(radius: int) -> Array[Vector2i]:
+	if _stamps.has(radius):
+		return _stamps[radius]
+	var offsets: Array[Vector2i] = []
+	var origin := _world.cell_to_world(Vector2i.ZERO)
+	var r := ceili(radius / 16.0) + 1
 	for dy in range(-r, r + 1):
 		for dx in range(-r, r + 1):
-			var cell := center + Vector2i(dx, dy)
-			if cell.x < 0 or cell.y < 0 or cell.x >= _size.x or cell.y >= _size.y:
-				continue
-			if _world.cell_to_world(cell).distance_to(pos) <= radius:
-				into[cell] = true
+			if _world.cell_to_world(Vector2i(dx, dy)).distance_to(origin) <= radius:
+				offsets.append(Vector2i(dx, dy))
+	_stamps[radius] = offsets
+	return offsets
 
 
 func _set_state(cell: Vector2i, state: State, dirty: Dictionary) -> void:

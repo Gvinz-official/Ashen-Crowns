@@ -217,21 +217,21 @@ func can_place(data: BuildingData, center: Vector2i) -> bool:
 ## Resources are spent immediately. Returns the site, or null with the
 ## reason left in `last_error`.
 func start_construction(scene: PackedScene, data: BuildingData, center: Vector2i,
-		ledger: ResourceLedger) -> Building:
+		ledger: ResourceLedger, team: int = Unit.PLAYER_TEAM) -> Building:
 	last_error = get_placement_error(data, center)
 	if last_error == "" and not ledger.can_afford(data.cost):
 		last_error = "Не хватает: %s" % ledger.describe_shortfall(data.cost)
 	if last_error != "" or not ledger.try_spend(data.cost):
 		return null
-	return place_building(scene, center, ledger, false)
+	return place_building(scene, center, ledger, false, team)
 
 
 ## Places a building centred on `center`, finished or as a construction
 ## site. Non-blocking props under the footprint (bushes, stumps) are removed.
 func place_building(scene: PackedScene, center: Vector2i, ledger: ResourceLedger,
-		constructed: bool = true) -> Building:
+		constructed: bool = true, team: int = Unit.PLAYER_TEAM) -> Building:
 	var building := scene.instantiate() as Building
-	building.setup(center, ledger, self)
+	building.setup(center, ledger, self, team)
 	for cell in building.get_footprint_cells():
 		_remove_prop_at(cell)
 		_occupancy[cell] = building
@@ -251,7 +251,7 @@ func cancel_construction(building: Building) -> bool:
 	if building == null or building.is_constructed or not _buildings.has(building):
 		return false
 	for type: int in building.data.cost:
-		building._ledger.refund(type, building.data.cost[type])
+		building.get_ledger().refund(type, building.data.cost[type])
 	for cell in building.get_footprint_cells():
 		_occupancy.erase(cell)
 		nav.set_blocked(cell, false)
@@ -290,27 +290,30 @@ func get_buildings() -> Array[Building]:
 	return _buildings
 
 
-## Sum of housing provided by all finished buildings.
-func get_population_capacity() -> int:
+## Sum of housing provided by the finished buildings of `team`.
+func get_population_capacity(team: int = Unit.PLAYER_TEAM) -> int:
 	var total := 0
 	for b in _buildings:
-		if b.is_constructed:
+		if b.is_constructed and b.team == team:
 			total += b.data.population_capacity
 	return total
 
 
-## Sum of storage for `type` over all finished buildings that accept it.
-func get_storage_capacity(type: ResourceType.Type) -> int:
+## Sum of storage for `type` over the finished buildings of `team`.
+func get_storage_capacity(type: ResourceType.Type, team: int = Unit.PLAYER_TEAM) -> int:
 	var total := 0
 	for b in _buildings:
-		if b.accepts(type):
+		if b.team == team and b.accepts(type):
 			total += b.data.storage_capacity
 	return total
 
 
-func spawn_unit(scene: PackedScene, cell: Vector2i) -> Unit:
+## Spawns a unit; `team` overrides the scene's team when given (>= 0).
+func spawn_unit(scene: PackedScene, cell: Vector2i, team: int = -1) -> Unit:
 	var unit := scene.instantiate() as Unit
 	unit.setup(self)
+	if team >= 0:
+		unit.team = team
 	unit.position = cell_to_world(cell)
 	_objects.add_child(unit)
 	return unit
@@ -372,17 +375,56 @@ func find_resources_near(type: ResourceType.Type, cell: Vector2i, radius: int) -
 	return found
 
 
-func find_dropoff(type: ResourceType.Type, from_cell: Vector2i) -> Building:
+func find_dropoff(type: ResourceType.Type, from_cell: Vector2i,
+		team: int = Unit.PLAYER_TEAM) -> Building:
 	var best: Building = null
 	var best_d := INF
 	for b in _buildings:
-		if not b.accepts(type):
+		if b.team != team or not b.accepts(type):
 			continue
 		var d := Vector2(b.center_cell - from_cell).length_squared()
 		if d < best_d:
 			best_d = d
 			best = b
 	return best
+
+
+# --- Spatial grid of units (rebuilt at most once per frame) -----------------
+
+## Bucket size in world pixels for neighbour queries.
+const UNIT_BUCKET := 64.0
+var _unit_grid: Dictionary = {}   # Vector2i -> Array[Unit]
+var _unit_grid_frame: int = -1
+
+
+## Living units within `radius` of `pos` (cheap: only nearby buckets are
+## scanned). Used by separation and enemy search instead of whole-map loops.
+func units_near(pos: Vector2, radius: float) -> Array[Unit]:
+	_ensure_unit_grid()
+	var result: Array[Unit] = []
+	var lo := Vector2i(floori((pos.x - radius) / UNIT_BUCKET), floori((pos.y - radius) / UNIT_BUCKET))
+	var hi := Vector2i(floori((pos.x + radius) / UNIT_BUCKET), floori((pos.y + radius) / UNIT_BUCKET))
+	var r2 := radius * radius
+	for by in range(lo.y, hi.y + 1):
+		for bx in range(lo.x, hi.x + 1):
+			for u: Unit in _unit_grid.get(Vector2i(bx, by), []):
+				if not u.is_dead and u.global_position.distance_squared_to(pos) <= r2:
+					result.append(u)
+	return result
+
+
+func _ensure_unit_grid() -> void:
+	var frame := Engine.get_process_frames()
+	if frame == _unit_grid_frame:
+		return
+	_unit_grid_frame = frame
+	_unit_grid.clear()
+	for node in get_tree().get_nodes_in_group(&"units"):
+		var u := node as Unit
+		var key := Vector2i(floori(u.global_position.x / UNIT_BUCKET), floori(u.global_position.y / UNIT_BUCKET))
+		if not _unit_grid.has(key):
+			_unit_grid[key] = []
+		(_unit_grid[key] as Array).append(u)
 
 
 ## Front-most unit under `world_pos`, or null.
@@ -401,6 +443,8 @@ func pick_unit(world_pos: Vector2) -> Unit:
 func pick_building(world_pos: Vector2) -> Building:
 	var best: Building = null
 	for b in _buildings:
+		if not b.visible:
+			continue   # unexplored enemy building
 		if b.hit_test(world_pos) and (best == null or b.global_position.y > best.global_position.y):
 			best = b
 	return best

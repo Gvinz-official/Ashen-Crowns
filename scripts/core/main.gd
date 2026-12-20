@@ -11,6 +11,9 @@ const BANDIT_SCENE := preload("res://scenes/units/bandit.tscn")
 ## Test enemy: a bandit camp in the forest (offset from the map centre).
 const BANDIT_CAMP_OFFSET := Vector2i(-13, -12)
 const BANDIT_COUNT := 4
+const RIVAL_PROFILE := preload("res://data/ai/stone_alliance.tres")
+## The rival settlement: this far from the centre towards its region anchor.
+const RIVAL_DISTANCE := 0.55
 ## Starting layout: scene and offset (cells) from the map centre.
 const STARTING_BUILDINGS := [
 	[preload("res://scenes/buildings/town_hall.tscn"), Vector2i(0, 0)],
@@ -74,6 +77,8 @@ func _ready() -> void:
 	_selection.attack_mode_changed.connect(_hud.set_attack_armed)
 	_hud.command_requested.connect(_on_hud_command)
 	_spawn_bandit_camp()
+	if spawn_rival:
+		_spawn_rival()
 
 	_hud.bind_world(_world, _camera)
 	_hud.minimap.camera_requested.connect(func(pos: Vector2) -> void:
@@ -111,6 +116,30 @@ func _on_hud_command(command: StringName) -> void:
 			_selection.command_stop()
 		&"hold":
 			_selection.command_hold()
+
+
+var rival: AIController
+## false: no rival faction (tests of other systems run without it).
+@export var spawn_rival: bool = true
+
+
+## The Stone Alliance settles in the Iron Mountains, on a spot the player
+## can reach (and that can reach the player).
+func _spawn_rival() -> void:
+	var anchor := (WorldGenerator.ANCHORS[Regions.Region.IRON_MOUNTAINS] as Vector2) * Vector2(_world.map_data.size)
+	var center := Vector2(_world.get_center_cell())
+	var wanted := Vector2i(center.lerp(anchor, RIVAL_DISTANCE).round())
+	var start := _world.free_cell_near(_town_hall)
+	var spot := _world.nav.nearest_reachable(start, wanted, 10)
+	if spot == Vector2i(-1, -1):
+		push_warning("No reachable spot for the rival settlement")
+		return
+	rival = AIController.new()
+	rival.name = "RivalAI"
+	rival.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(rival)
+	rival.setup(_world, RIVAL_PROFILE, spot, _town_hall)
+	rival.notified.connect(_hud.show_message)
 
 
 ## The camp sits on the reachable cell closest to BANDIT_CAMP_OFFSET (dense

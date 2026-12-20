@@ -17,6 +17,7 @@ const EXPLORED_FACTOR := 0.5
 const OWN_UNIT := Color(0.55, 0.95, 0.45)
 const ENEMY_UNIT := Color(1.0, 0.32, 0.25)
 const OWN_BUILDING := Color(0.95, 0.8, 0.4)
+const ENEMY_BUILDING := Color(0.75, 0.3, 0.3)
 const POI_TEXTURE := preload("res://assets/ui/icon_poi.png")
 
 var _world: WorldMap
@@ -96,8 +97,11 @@ func _draw() -> void:
 		return
 	draw_texture(_texture, Vector2.ZERO)
 	for b in _world.get_buildings():
+		if not b.visible:
+			continue   # enemy building not explored yet
 		var p := cell_to_minimap(_world.world_to_cell_f(b.global_position) + Vector2(0.5, 0.5))
-		draw_rect(Rect2(p - Vector2(2, 1), Vector2(4, 3)), OWN_BUILDING)
+		draw_rect(Rect2(p - Vector2(2, 1), Vector2(4, 3)),
+			OWN_BUILDING if b.team == Unit.PLAYER_TEAM else ENEMY_BUILDING)
 	for poi in _world.get_pois():
 		if poi.is_discovered:
 			var p := cell_to_minimap(Vector2(poi.cell) + Vector2(0.5, 0.5))

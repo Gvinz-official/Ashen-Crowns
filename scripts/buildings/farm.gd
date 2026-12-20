@@ -38,7 +38,7 @@ func get_worker_count() -> int:
 
 
 func try_reserve(worker: Node) -> bool:
-	if not is_constructed:
+	if not is_constructed or (worker as Unit).team != team:
 		return false
 	if _workers.has(worker):
 		return true

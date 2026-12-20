@@ -43,6 +43,7 @@ func _run() -> void:
 		_finish()
 		return
 	var main := main_scene.instantiate()
+	main.spawn_rival = false   # this suite tests other systems; the AI has test_ai.gd
 	root.add_child(main)
 	await _frames(3)
 

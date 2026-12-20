@@ -107,6 +107,7 @@ func _free_ground_near(cell: Vector2i) -> Vector2:
 func _run() -> void:
 	print("Controls tests")
 	_main = (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
+	_main.spawn_rival = false   # this suite tests other systems; the AI has test_ai.gd
 	root.add_child(_main)
 	await process_frame
 	await process_frame

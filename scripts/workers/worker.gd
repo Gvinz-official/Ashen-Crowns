@@ -75,6 +75,12 @@ func command_gather(source: Node2D) -> void:
 	_go_to_resource(source)
 
 
+## Discards the carried load (used by the AI when its storage is full;
+## the player's workers never lose cargo).
+func drop_cargo() -> void:
+	carried_amount = 0
+
+
 ## Player order to carry the current load to a specific storage building.
 func command_deliver(building: Building) -> void:
 	if carried_amount <= 0:
@@ -91,7 +97,7 @@ func command_deliver(building: Building) -> void:
 ## Player order to work on a construction site until it is finished.
 func command_build(site: Building) -> void:
 	_cancel_task()
-	if site.is_constructed:
+	if site.is_constructed or site.team != team:
 		return
 	var path := world.nav.find_path_to_adjacent(get_cell(), site.get_footprint_cells())
 	if not follow_cell_path(path):
@@ -182,8 +188,8 @@ func _go_to_resource(source: Node2D) -> void:
 
 func _go_to_dropoff(preferred: Building = null) -> void:
 	_release_target()
-	_dropoff = preferred if preferred != null else world.find_dropoff(carried_type, get_cell())
-	if _dropoff == null or not _dropoff.accepts(carried_type):
+	_dropoff = preferred if preferred != null else world.find_dropoff(carried_type, get_cell(), team)
+	if _dropoff == null or _dropoff.team != team or not _dropoff.accepts(carried_type):
 		_finish_task("Некуда сдать: %s" % ResourceType.DISPLAY_NAMES[carried_type].to_lower())
 		return
 	var path := world.nav.find_path_to_adjacent(get_cell(), _dropoff.get_footprint_cells())
