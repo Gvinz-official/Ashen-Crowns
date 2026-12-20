@@ -6,12 +6,16 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="4_hud"]
 [ext_resource type="Script" path="res://scripts/economy/resource_ledger.gd" id="5_ledger"]
 [ext_resource type="Script" path="res://scripts/units/selection_controller.gd" id="6_selection"]
+[ext_resource type="Script" path="res://scripts/economy/population_manager.gd" id="7_population"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
 
 [node name="ResourceLedger" type="Node" parent="."]
 script = ExtResource("5_ledger")
+
+[node name="PopulationManager" type="Node" parent="."]
+script = ExtResource("7_population")
 
 [node name="World" parent="." instance=ExtResource("2_world")]
 

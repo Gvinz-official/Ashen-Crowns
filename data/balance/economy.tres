@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="EconomySettings" format=3]
+
+[ext_resource type="Script" path="res://scripts/economy/economy_settings.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+starting_wood = 0
+starting_stone = 0
+starting_food = 50
+starting_workers = 3
+food_per_person_per_minute = 3.0
+growth_interval = 25.0
+growth_food_cost = 20

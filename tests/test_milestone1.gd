@@ -109,7 +109,14 @@ func _run() -> void:
 	await process_frame
 
 	# --- Move order -------------------------------------------------------------
-	var target_cell := _world.nav.nearest_walkable(_world.get_center_cell() + Vector2i(4, 0), 3)
+	# A free ground cell: nothing clickable (building, resource) under it.
+	var target_cell := Vector2i(-1, -1)
+	for offset: Vector2i in [Vector2i(4, 0), Vector2i(0, 4), Vector2i(-3, 3), Vector2i(4, 4), Vector2i(-4, 2)]:
+		var c := _world.get_center_cell() + offset
+		var p := _world.cell_to_world(c)
+		if _world.nav.is_walkable(c) and _world.pick_building(p) == null and _world.pick_resource(p) == null:
+			target_cell = c
+			break
 	_click(MOUSE_BUTTON_RIGHT, _world.cell_to_world(target_cell))
 	await process_frame
 	_check(worker.is_moving(), "RMB on ground starts moving")

@@ -1,31 +1,49 @@
 class_name Worker
 extends Unit
-## Worker unit: gathers from ResourceNodes and carries the load to the
-## nearest drop-off building, repeating until the order is cancelled or no
-## reachable resource is left nearby.
+## Worker unit: gathers from a gather source (ResourceNode: trees, rocks;
+## Farm: food) and carries the load to the nearest storage, repeating until
+## the order is cancelled or no reachable source is left nearby.
 ##
 ## Gather loop: TO_RESOURCE -> GATHERING -> TO_DROPOFF -> (deposit) -> TO_RESOURCE
+##
+## Gather-source interface (duck-typed, see resource_node.gd and farm.gd):
+##   get_resource_type(), is_depleted(), harvest(n) -> int,
+##   get_gather_interval(default) -> float, try_reserve(w) -> bool,
+##   release(w), find_work_path(nav, from) -> Array[Vector2i], get_work_focus()
 
 enum Phase { IDLE, TO_RESOURCE, GATHERING, TO_DROPOFF }
 
-## How far (cells) a worker looks for a replacement resource.
+## How far (cells) a worker looks for a replacement resource node.
 const SEARCH_RADIUS := 10
-## How many candidate resources are path-checked before giving up.
+## How many candidate resource nodes are path-checked before giving up.
 const MAX_RESOURCE_CANDIDATES := 6
 ## Pixels a worker steps from its cell centre towards the resource.
 const GATHER_STEP_IN := 12.0
+const CARRY_TEXTURES := {
+	ResourceType.Type.WOOD: preload("res://assets/sprites/units/carry_logs.png"),
+	ResourceType.Type.STONE: preload("res://assets/sprites/units/carry_stone.png"),
+	ResourceType.Type.FOOD: preload("res://assets/sprites/units/carry_food.png"),
+}
 
 var phase: Phase = Phase.IDLE
 var carried_type: ResourceType.Type = ResourceType.Type.WOOD
 var carried_amount: int = 0
 
-var _target: ResourceNode
+var _target: Node2D          # current gather source
 var _gather_type: ResourceType.Type = ResourceType.Type.WOOD
 var _last_resource_cell: Vector2i
 var _dropoff: Building
 var _gather_timer: float = 0.0
+var _gather_interval: float = 1.0
+## True while a gather order is in effect (the loop should continue).
+var _task_active: bool = false
 
 @onready var _carry_sprite: Sprite2D = $CarrySprite
+
+
+func _ready() -> void:
+	super._ready()
+	add_to_group(&"workers")
 
 
 func command_move(world_pos: Vector2) -> void:
@@ -33,21 +51,38 @@ func command_move(world_pos: Vector2) -> void:
 	super.command_move(world_pos)
 
 
-## Player gather order on a specific resource node.
-func command_gather(node: ResourceNode) -> void:
+## Player gather order on a gather source (tree, rock or farm).
+func command_gather(source: Node2D) -> void:
 	_cancel_task()
 	if data.carry_capacity <= 0:
 		notify("Этот юнит не умеет добывать")
 		return
-	_gather_type = node.get_resource_type()
-	_last_resource_cell = node.cell
+	_task_active = true
+	_gather_type = source.get_resource_type()
+	if source is WorldProp:
+		_last_resource_cell = (source as WorldProp).cell
 	if carried_amount > 0 and carried_type != _gather_type:
-		carried_amount = 0  # a different resource: the old load is dropped
+		_target = source
+		_go_to_dropoff()   # deliver the other resource first, then start
+		return
 	if carried_amount >= data.carry_capacity:
-		_target = node
+		_target = source
 		_go_to_dropoff()
 		return
-	_go_to_resource(node)
+	_go_to_resource(source)
+
+
+## Player order to carry the current load to a specific storage building.
+func command_deliver(building: Building) -> void:
+	if carried_amount <= 0:
+		command_move(building.global_position)
+		return
+	var keep_target := _target
+	var keep_task := _task_active
+	_cancel_task()
+	_target = keep_target
+	_task_active = keep_task
+	_go_to_dropoff(building)
 
 
 func get_status_text() -> String:
@@ -57,9 +92,9 @@ func get_status_text() -> String:
 			ResourceType.GENITIVE_NAMES[carried_type]]
 	match phase:
 		Phase.TO_RESOURCE:
-			return "Идёт к ресурсу" + load_text
+			return "Идёт к работе" + load_text
 		Phase.GATHERING:
-			return "Добывает" + load_text
+			return ("Работает на ферме" if _target is Farm else "Добывает") + load_text
 		Phase.TO_DROPOFF:
 			return "Несёт на склад" + load_text
 	return super.get_status_text() + load_text
@@ -70,9 +105,18 @@ func _process(delta: float) -> void:
 	if phase == Phase.GATHERING:
 		_update_gathering(delta)
 	_carry_sprite.visible = carried_amount > 0
+	if carried_amount > 0:
+		_carry_sprite.texture = CARRY_TEXTURES.get(carried_type)
+
+
+func _release_target() -> void:
+	if is_instance_valid(_target):
+		_target.release(self)
 
 
 func _cancel_task() -> void:
+	_release_target()
+	_task_active = false
 	phase = Phase.IDLE
 	_target = null
 	_dropoff = null
@@ -80,30 +124,36 @@ func _cancel_task() -> void:
 	play(&"idle")
 
 
-func _go_to_resource(node: ResourceNode) -> void:
-	var candidates: Array[ResourceNode] = []
-	if node != null and not node.is_depleted():
-		candidates.append(node)
-	for other in world.find_resources_near(_gather_type, _last_resource_cell, SEARCH_RADIUS):
-		if other != node and candidates.size() < MAX_RESOURCE_CANDIDATES:
-			candidates.append(other)
+func _go_to_resource(source: Node2D) -> void:
+	var candidates: Array[Node2D] = []
+	if is_instance_valid(source) and not source.is_depleted():
+		candidates.append(source)
+	# Finite nodes (trees, rocks) may be replaced by nearby ones; a farm may not.
+	if source == null or source is ResourceNode:
+		for other in world.find_resources_near(_gather_type, _last_resource_cell, SEARCH_RADIUS):
+			if other != source and candidates.size() < MAX_RESOURCE_CANDIDATES:
+				candidates.append(other)
 
 	for candidate in candidates:
-		var path := world.nav.find_path_to_adjacent(get_cell(), [candidate.cell])
+		var path: Array[Vector2i] = candidate.find_work_path(world.nav, get_cell())
 		if follow_cell_path(path):
 			_target = candidate
-			_last_resource_cell = candidate.cell
+			if candidate is WorldProp:
+				_last_resource_cell = (candidate as WorldProp).cell
 			phase = Phase.TO_RESOURCE
 			return
 
-	_finish_task("Нет доступных ресурсов: %s" % ResourceType.DISPLAY_NAMES[_gather_type].to_lower()
-		if candidates.is_empty() else "Не удаётся подойти к ресурсу")
+	if candidates.is_empty():
+		_finish_task("Поблизости нет ресурса: %s" % ResourceType.DISPLAY_NAMES[_gather_type].to_lower())
+	else:
+		_finish_task("Не удаётся подойти к месту работы")
 
 
-func _go_to_dropoff() -> void:
-	_dropoff = world.find_dropoff(carried_type, get_cell())
-	if _dropoff == null:
-		_finish_task("Некуда сдать ресурс")
+func _go_to_dropoff(preferred: Building = null) -> void:
+	_release_target()
+	_dropoff = preferred if preferred != null else world.find_dropoff(carried_type, get_cell())
+	if _dropoff == null or not _dropoff.accepts(carried_type):
+		_finish_task("Некуда сдать: %s" % ResourceType.DISPLAY_NAMES[carried_type].to_lower())
 		return
 	var path := world.nav.find_path_to_adjacent(get_cell(), _dropoff.get_footprint_cells())
 	if not follow_cell_path(path):
@@ -126,13 +176,18 @@ func _start_gathering() -> void:
 	if not is_instance_valid(_target) or _target.is_depleted():
 		_go_to_resource(null)
 		return
+	if not _target.try_reserve(self):
+		_finish_task("Здесь уже работает максимум рабочих")
+		return
 	phase = Phase.GATHERING
 	_gather_timer = 0.0
-	# Step a little towards the trunk so the worker visibly stands at the
-	# tree; the next path starts from this cell's centre again.
-	global_position = global_position.move_toward(_target.global_position, GATHER_STEP_IN)
-	face_towards(_target.global_position)
-	play(&"work", 3.0 / data.gather_interval)
+	_gather_interval = _target.get_gather_interval(data.gather_interval)
+	var focus: Vector2 = _target.get_work_focus()
+	if _target is ResourceNode:
+		# Step towards the trunk/rock so the worker visibly stands at it.
+		global_position = global_position.move_toward(focus, GATHER_STEP_IN)
+	face_towards(focus)
+	play(&"work", 3.0 / _gather_interval)
 
 
 func _update_gathering(delta: float) -> void:
@@ -140,10 +195,10 @@ func _update_gathering(delta: float) -> void:
 		_after_resource_lost()
 		return
 	_gather_timer += delta
-	if _gather_timer < data.gather_interval:
+	if _gather_timer < _gather_interval:
 		return
-	_gather_timer -= data.gather_interval
-	var taken := _target.harvest(1)
+	_gather_timer -= _gather_interval
+	var taken: int = _target.harvest(1)
 	if taken > 0:
 		carried_type = _gather_type
 		carried_amount += taken
@@ -155,6 +210,7 @@ func _update_gathering(delta: float) -> void:
 
 ## The current resource is gone: deliver what we have or find a new one.
 func _after_resource_lost() -> void:
+	_release_target()
 	_target = null
 	if carried_amount > 0:
 		_go_to_dropoff()
@@ -164,19 +220,26 @@ func _after_resource_lost() -> void:
 
 func _deliver() -> void:
 	if is_instance_valid(_dropoff) and carried_amount > 0:
-		var accepted := _dropoff.deposit(carried_type, carried_amount)
-		carried_amount -= accepted
+		carried_amount -= _dropoff.deposit(carried_type, carried_amount)
 	_dropoff = null
 	if carried_amount > 0:
-		_finish_task("Склад не принимает этот ресурс")
+		# Storage is full: keep the load (nothing is lost) and wait for orders.
+		_finish_task("Склад заполнен: %s не помещается" % ResourceType.DISPLAY_NAMES[carried_type].to_lower())
+		return
+	if not _task_active:
+		phase = Phase.IDLE
+		play(&"idle")
 		return
 	if is_instance_valid(_target) and not _target.is_depleted():
+		_gather_type = _target.get_resource_type()
 		_go_to_resource(_target)
 	else:
 		_go_to_resource(null)
 
 
 func _finish_task(message: String) -> void:
+	_release_target()
+	_task_active = false
 	phase = Phase.IDLE
 	_target = null
 	stop_moving()

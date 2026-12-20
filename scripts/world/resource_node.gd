@@ -41,6 +41,28 @@ func harvest(requested: int) -> int:
 	return taken
 
 
+# --- Gather-source interface (shared with Farm) --------------------------
+
+func get_gather_interval(worker_default: float) -> float:
+	return worker_default
+
+
+func try_reserve(_worker: Node) -> bool:
+	return true
+
+
+func release(_worker: Node) -> void:
+	pass
+
+
+func find_work_path(nav: NavGrid, from: Vector2i) -> Array[Vector2i]:
+	return nav.find_path_to_adjacent(from, [cell])
+
+
+func get_work_focus() -> Vector2:
+	return global_position
+
+
 ## Pixel-accurate hit test against the visible sprite.
 func hit_test(world_pos: Vector2) -> bool:
 	return _sprite.is_pixel_opaque(_sprite.to_local(world_pos))

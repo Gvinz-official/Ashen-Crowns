@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="BuildingData" format=3]
+
+[ext_resource type="Script" path="res://scripts/buildings/building_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Дом"
+footprint = Vector2i(2, 2)
+population_capacity = 4

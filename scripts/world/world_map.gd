@@ -6,6 +6,8 @@ extends Node2D
 ## systems never re-implement isometric formulas or scan the scene tree.
 
 signal map_built(size: Vector2i)
+## Emitted after a building is placed (storage/housing totals may change).
+signal building_placed(building: Building)
 
 ## Prop id -> scene. Scenes hold the sprite, its ground pivot and flags.
 const PROP_SCENES := {
@@ -132,11 +134,40 @@ func place_building(scene: PackedScene, center: Vector2i, ledger: ResourceLedger
 	building.setup(center, ledger)
 	for cell in building.get_footprint_cells():
 		_remove_prop_at(cell)
-		nav.set_blocked(cell, true)
-	building.position = cell_to_world(center)
+		nav.set_blocked(cell, building.is_cell_blocking(cell))
+	building.position = _footprint_center_world(building)
 	_objects.add_child(building)
 	_buildings.append(building)
+	building_placed.emit(building)
 	return building
+
+
+## World position of the footprint centre (between cells for even sizes).
+func _footprint_center_world(building: Building) -> Vector2:
+	var origin := building.get_footprint_origin()
+	var last := origin + building.data.footprint - Vector2i.ONE
+	return (cell_to_world(origin) + cell_to_world(last)) * 0.5
+
+
+func get_buildings() -> Array[Building]:
+	return _buildings
+
+
+## Sum of housing provided by all buildings.
+func get_population_capacity() -> int:
+	var total := 0
+	for b in _buildings:
+		total += b.data.population_capacity
+	return total
+
+
+## Sum of storage for `type` over all buildings that accept it.
+func get_storage_capacity(type: ResourceType.Type) -> int:
+	var total := 0
+	for b in _buildings:
+		if b.accepts(type):
+			total += b.data.storage_capacity
+	return total
 
 
 func spawn_unit(scene: PackedScene, cell: Vector2i) -> Unit:
@@ -210,6 +241,15 @@ func pick_unit(world_pos: Vector2) -> Unit:
 		var unit := node as Unit
 		if unit.hit_test(world_pos) and (best == null or unit.global_position.y > best.global_position.y):
 			best = unit
+	return best
+
+
+## Front-most building under `world_pos`, or null.
+func pick_building(world_pos: Vector2) -> Building:
+	var best: Building = null
+	for b in _buildings:
+		if b.hit_test(world_pos) and (best == null or b.global_position.y > best.global_position.y):
+			best = b
 	return best
 
 
