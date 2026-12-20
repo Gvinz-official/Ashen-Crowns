@@ -2,15 +2,15 @@
 
 [ext_resource type="Script" path="res://scripts/progression/tech_tree.gd" id="1_script"]
 [ext_resource type="Resource" path="res://data/progression/techs/axes.tres" id="2_t"]
-[ext_resource type="Resource" path="res://data/progression/techs/crop_rotation.tres" id="3_t"]
-[ext_resource type="Resource" path="res://data/progression/techs/picks.tres" id="4_t"]
+[ext_resource type="Resource" path="res://data/progression/techs/lanterns.tres" id="3_t"]
+[ext_resource type="Resource" path="res://data/progression/techs/drill.tres" id="4_t"]
 [ext_resource type="Resource" path="res://data/progression/techs/era_renaissance.tres" id="5_t"]
-[ext_resource type="Resource" path="res://data/progression/techs/granaries.tres" id="6_t"]
-[ext_resource type="Resource" path="res://data/progression/techs/carts.tres" id="7_t"]
-[ext_resource type="Resource" path="res://data/progression/techs/drill.tres" id="8_t"]
+[ext_resource type="Resource" path="res://data/progression/techs/carts.tres" id="6_t"]
+[ext_resource type="Resource" path="res://data/progression/techs/builders.tres" id="7_t"]
+[ext_resource type="Resource" path="res://data/progression/techs/tempered_blades.tres" id="8_t"]
 [ext_resource type="Resource" path="res://data/progression/techs/era_iron.tres" id="9_t"]
-[ext_resource type="Resource" path="res://data/progression/techs/tempered_blades.tres" id="10_t"]
-[ext_resource type="Resource" path="res://data/progression/techs/chainmail.tres" id="11_t"]
+[ext_resource type="Resource" path="res://data/progression/techs/chainmail.tres" id="10_t"]
+[ext_resource type="Resource" path="res://data/progression/techs/veterans.tres" id="11_t"]
 
 [resource]
 script = ExtResource("1_script")

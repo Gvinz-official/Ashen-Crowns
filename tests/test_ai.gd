@@ -52,7 +52,6 @@ func _run() -> void:
 	_world = _main.get_node("World")
 	_ledger = _main.get_node("ResourceLedger")
 	_population = _main.get_node("PopulationManager")
-	_population.settings.food_per_person_per_minute = 0.0
 	_ai = _main.rival
 	_ai.notified.connect(func(t: String) -> void: _messages.append(t))
 	var profile := _ai.profile
@@ -66,14 +65,16 @@ func _run() -> void:
 	var player_hall := _world.get_building_at(_world.get_center_cell())
 	_check(not _world.nav.find_path(_world.free_cell_near(player_hall), _world.free_cell_near(_ai.hall)).is_empty(),
 		"the two settlements are connected by land")
-	# (Its first decision may already have spent wood on a farm.)
-	_check(_ai.ledger != _ledger and _ai.ledger.get_amount(ResourceType.Type.IRON) == profile.starting_resources[ResourceType.Type.IRON]
-		and _ledger.get_amount(ResourceType.Type.IRON) == 0, "the AI has its own resources")
+	_check(_ai.ledger != _ledger and _ai.ledger.get_amount(ResourceType.Type.GOLD) <= profile.starting_resources[ResourceType.Type.GOLD]
+		and _ai.ledger.get_amount(ResourceType.Type.GOLD) >= profile.starting_resources[ResourceType.Type.GOLD] - 200,
+		"the AI has its own resources")
+	var ai_mines := _world.find_gold_mines_near(_ai.hall.center_cell, 10)
+	_check(not ai_mines.is_empty(), "the AI has its own gold mine near its Town Hall")
 	_check(_ai.get_units(Worker).size() == profile.starting_workers and _ai.get_units(Soldier).size() == profile.starting_soldiers,
 		"it starts with %d workers and %d soldiers" % [profile.starting_workers, profile.starting_soldiers])
 	_check(_ai.get_units(Unit).all(func(u: Unit) -> bool: return not u.is_in_group(&"player_units") and not u.visible),
 		"its units are not the player's and hidden in the fog")
-	_check(_population.get_population() == 7, "player population unaffected by the AI (7)")
+	_check(_population.get_population() == 11, "player food unaffected by the AI (11)")
 	var player_wood := _ledger.get_amount(ResourceType.Type.WOOD)
 
 	Engine.time_scale = TIME_SCALE
@@ -89,11 +90,10 @@ func _run() -> void:
 
 	# --- Economy and construction -----------------------------------------------------------
 	var economy := await _wait_until(func() -> bool:
-		return _ai.ledger.get_amount(ResourceType.Type.IRON) > profile.starting_resources[ResourceType.Type.IRON] \
-			or _ai.ledger.get_amount(ResourceType.Type.STONE) > profile.starting_resources[ResourceType.Type.STONE], 90.0)
-	_check(economy, "AI workers gather and deliver resources")
-	var built := await _wait_until(func() -> bool: return _built("Ферма") >= 1 and _built("Дом") >= 1 and _built("Казармы") >= 1, 240.0)
-	_check(built, "the AI builds a farm, a house and barracks (build order)")
+		return not ai_mines.is_empty() and ai_mines[0].amount < profile.home_mine_gold - 30, 90.0)
+	_check(economy, "AI workers mine its gold")
+	var built := await _wait_until(func() -> bool: return _built("Дом") >= 2 and _built("Казармы") >= 1, 240.0)
+	_check(built, "the AI builds houses and barracks (build order)")
 	var staffed := await _wait_until(func() -> bool: return _ai.get_units(Worker).size() >= profile.target_workers, 300.0)
 	_check(staffed, "the AI trains workers up to %d" % profile.target_workers)
 	var armed := await _wait_until(func() -> bool: return _ai.get_units(Soldier).size() >= profile.attack_army_size + 1, 300.0)

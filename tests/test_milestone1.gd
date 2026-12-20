@@ -94,8 +94,9 @@ func _run() -> void:
 		w.notified.connect(func(_u: Unit, text: String) -> void: _messages.append(text))
 	_check(_world.find_dropoff(ResourceType.Type.WOOD, Vector2i.ZERO) != null, "Town Hall is a wood drop-off")
 	_check(not _world.nav.is_walkable(_world.get_center_cell()), "Town Hall footprint blocks movement")
-	_check(_ledger.get_amount(ResourceType.Type.WOOD) == 0 and _hud.get_resource_text(ResourceType.Type.WOOD) == "0",
-		"wood starts at 0 in ledger and HUD")
+	var wood_start := _ledger.get_amount(ResourceType.Type.WOOD)
+	_check(wood_start == 150 and _hud.get_resource_text(ResourceType.Type.WOOD) == "150",
+		"wood starts at 150 in ledger and HUD")
 
 	# --- Selection by clicking ------------------------------------------------
 	var worker := workers[0]
@@ -159,12 +160,12 @@ func _run() -> void:
 	var full := await _wait_until(func() -> bool: return worker.phase == Worker.Phase.TO_DROPOFF, capacity * 2.0)
 	_check(full and worker.carried_amount == capacity, "worker fills its load (%d)" % worker.carried_amount)
 	_check(tree.amount == tree_amount_before - capacity, "tree lost exactly the carried amount")
-	_check(_ledger.get_amount(ResourceType.Type.WOOD) == 0, "nothing is credited before delivery")
-	var delivered := await _wait_until(func() -> bool: return _ledger.get_amount(ResourceType.Type.WOOD) > 0, 30.0)
-	_check(delivered and _ledger.get_amount(ResourceType.Type.WOOD) == capacity,
-		"delivery credits exactly one load (%d)" % _ledger.get_amount(ResourceType.Type.WOOD))
+	_check(_ledger.get_amount(ResourceType.Type.WOOD) == wood_start, "nothing is credited before delivery")
+	var delivered := await _wait_until(func() -> bool: return _ledger.get_amount(ResourceType.Type.WOOD) > wood_start, 30.0)
+	_check(delivered and _ledger.get_amount(ResourceType.Type.WOOD) == wood_start + capacity,
+		"delivery credits exactly one load (+%d)" % (_ledger.get_amount(ResourceType.Type.WOOD) - wood_start))
 	await process_frame
-	_check(_hud.get_resource_text(ResourceType.Type.WOOD) == str(capacity), "HUD wood counter updated")
+	_check(_hud.get_resource_text(ResourceType.Type.WOOD) == str(wood_start + capacity), "HUD wood counter updated")
 	_check(worker.carried_amount == 0, "worker is empty after delivery")
 	var returning := await _wait_until(func() -> bool: return worker.phase == Worker.Phase.GATHERING, 30.0)
 	_check(returning, "worker returns to the tree automatically")

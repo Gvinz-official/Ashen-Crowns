@@ -7,8 +7,8 @@
 y_sort_enabled = true
 script = ExtResource("1_script")
 display_name = "Деревня Тихий Брод"
-description = "Нейтральное поселение земледельцев Золотых равнин. Торговля и союзы — позже."
-reward = Dictionary[int, int]({3: 30})
+description = "Нейтральное поселение земледельцев Золотых равнин. Дипломатия — позже."
+reward = Dictionary[int, int]({0: 100})
 blocked_cells = Array[Vector2i]([Vector2i(-2, -1), Vector2i(-1, -1), Vector2i(-2, 0), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(1, 1), Vector2i(2, 1)])
 
 [node name="HouseA" type="Sprite2D" parent="."]

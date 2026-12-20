@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Procedural PLACEHOLDER pixel art for Milestone 2: warehouse, house, farm
-(field + shed), rock rubble, carried stone/food, stone/food/population icons.
+"""Procedural PLACEHOLDER pixel art: warehouse, house, academy, rock rubble,
+food icon.
 
 Run from tools/art:  python3 generate_economy_art.py
 """
@@ -123,81 +123,6 @@ CROP = pal("#3f6a24", "#5b8a2e", "#86ab3a", "#c9b250", "#e0cb6a")
 FENCE = pal("#3a2818", "#6a4a2c", "#8a6238")
 
 
-def build_farm_field():
-    """3x3 tilled field with crop rows and a low fence (drawn under units)."""
-    rng = random.Random(33)
-    W, H, OX, OY = 200, 108, 100, 6
-    c = IsoCanvas(W, H, OX, OY)
-    x0, y0, x1, y1 = 0.08, 0.08, 2.92, 2.92
-
-    def soil(s, t, la, lb):
-        if int(t) % 6 in (0, 1):
-            return SOIL[1] if int(s) % 3 else SOIL[0]
-        return SOIL[2] if (int(s) // 4 + int(t)) % 5 else SOIL[3]
-
-    o = c.P(x0, y0, 0)
-    c.face(o, _sub(c.P(x1, y0, 0), o), _sub(c.P(x0, y1, 0), o), soil)
-    # crop tufts along the furrow ridges (skip the shed corner cell)
-    for row in range(16):
-        gy = y0 + 0.12 + row * 0.172
-        for k in range(46):
-            gx = x0 + 0.1 + k * 0.06
-            if gx < 1.0 and gy < 1.0:
-                continue
-            if gx > x1 - 0.05 or gy > y1 - 0.05:
-                continue
-            p = c.P(gx, gy, 0)
-            xx, yy = int(p[0]), int(p[1])
-            ripe = (row // 4) % 2 == 1
-            h = 2 + rng.randrange(2)
-            for dz in range(h):
-                col = CROP[3 + (dz == h - 1)] if ripe else CROP[1 + (dz == h - 1)]
-                if 0 <= yy - dz < H:
-                    c.px[xx, yy - dz] = col + (255,)
-            c.px[xx, yy] = (CROP[0] if not ripe else rgb("#8a7a34")) + (255,)
-    # low fence along the two front edges
-    for (a, b) in ((c.P(x0, y1, 0), c.P(x1, y1, 0)), (c.P(x1, y1, 0), c.P(x1, y0, 0))):
-        n = int(abs(b[0] - a[0]))
-        for i in range(n + 1):
-            x = a[0] + (b[0] - a[0]) * i / n
-            y = a[1] + (b[1] - a[1]) * i / n
-            xi, yi = int(x), int(y)
-            c.px[xi, yi - 3] = FENCE[2] + (255,)
-            c.px[xi, yi - 1] = FENCE[1] + (255,)
-            if i % 10 == 0:
-                for dz in range(5):
-                    c.px[xi, yi - dz] = FENCE[0 if dz < 2 else 1] + (255,)
-    c.img.save(OUT_BUILD / "farm_field.png")
-    return c.img.size, (OX, OY + 48)
-
-
-def build_farm_shed():
-    """Small lean-to shed standing on the farm's top cell (y-sorted)."""
-    rng = random.Random(12)
-    W, H, OX, OY = 72, 64, 36, 26
-    c = IsoCanvas(W, H, OX, OY)
-    x0, y0, x1, y1 = 0.15, 0.15, 0.85, 0.85
-    left = overlay(plank_tex(PLANK_L, 3), [(8, 0, 15, 10, lambda s, t, w, h: rgb("#2c1f14"))])
-    c.box_faces(x0, y0, x1, y1, 0, 16, left, plank_tex(PLANK_R, 3))
-    o = c.P(x0 - 0.08, y0 - 0.08, 26)
-    c.face(o, _sub(c.P(x1 + 0.08, y0 - 0.08, 26), o), _sub(c.P(x0 - 0.08, y1 + 0.1, 15), o),
-           thatch_tex(THATCH_F, rng))
-    o = c.P(x1 + 0.08, y1 + 0.1, 15)
-    c.face(o, _sub(c.P(x1 + 0.08, y0 - 0.08, 26), o), (0, 0.01), flat(THATCH_B[0]))
-    # right wall top triangle under the sloped roof
-    g0 = c.P(x1, y1, 16)
-    c.face(g0, _sub(c.P(x1, y0, 16), g0), _sub(c.P(x1, y0, 25), g0), plank_tex(PLANK_R, 3), tri=True)
-    # a hay bale and a pitchfork leaning on the left wall
-    p = c.P(0.55, 1.0, 0)
-    for dy in range(-6, 0):
-        for dx in range(-5, 6):
-            if abs(dx) / 5.5 + abs(dy + 3) / 3.5 <= 1.2:
-                c.px[int(p[0]) + dx, int(p[1]) + dy] = (THATCH_F[2] if dy < -3 else THATCH_F[1]) + (255,)
-    wall_shadow(c, x1, y0 + 0.05, y1, depth=0.25)
-    c.img.save(OUT_BUILD / "farm_shed.png")
-    return c.img.size, (OX, OY + 16)
-
-
 def build_rubble():
     img, px = new_sprite(20, 12)
     bx, by = 10, 8
@@ -225,19 +150,6 @@ def outline_icon(img, col="#1a120c"):
                 px[n] = rgb(col) + (255,)
 
 
-def build_stone_icon():
-    img, px = new_sprite(16, 16)
-    for (cx, cy, rx, ry) in ((6, 10, 4.5, 3.5), (10.5, 9.5, 4, 3.5), (8, 6, 3.5, 3)):
-        for y in range(16):
-            for x in range(16):
-                dx, dy = (x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry
-                if dx * dx + dy * dy <= 1:
-                    idx = 5 if dx < -0.2 and dy < -0.2 else 3 if dy < 0.3 else 1
-                    px[x, y] = STONE[idx] + (255,)
-    outline_icon(img)
-    img.save(OUT_UI / "icon_stone.png")
-
-
 def build_food_icon():
     """Wheat sheaf + bread loaf."""
     img, px = new_sprite(16, 16)
@@ -260,34 +172,6 @@ def build_food_icon():
             px[sx - 1, y] = wheat[2 if y % 2 else 1] + (255,)
     outline_icon(img)
     img.save(OUT_UI / "icon_food.png")
-
-
-def build_population_icon():
-    img, px = new_sprite(16, 16)
-    hood, tunic, skin = rgb("#7a2b30"), rgb("#a88a5a"), rgb("#e0aa80")
-    for (ox, oy, s) in ((2, 3, 0.85), (8, 2, 1.0)):
-        for y in range(16):
-            for x in range(16):
-                lx, ly = x - ox, y - oy
-                if 1 <= lx <= 4 and 0 <= ly <= 1:
-                    px[x, y] = hood + (255,)
-                elif 1 <= lx <= 4 and 2 <= ly <= 3:
-                    px[x, y] = skin + (255,)
-                elif 0 <= lx <= 5 and 4 <= ly <= 10:
-                    px[x, y] = tunic + (255,)
-    outline_icon(img)
-    img.save(OUT_UI / "icon_population.png")
-
-
-def build_carry(name, tones):
-    img, px = new_sprite(10, 7)
-    for y in range(7):
-        for x in range(10):
-            dx, dy = (x + 0.5 - 5) / 4.8, (y + 0.5 - 3.8) / 3.2
-            if dx * dx + dy * dy <= 1:
-                idx = 2 if dy < -0.3 and dx < 0.2 else 1 if dy < 0.4 else 0
-                px[x, y] = tones[idx] + (255,)
-    img.save(OUT_UNITS / name)
 
 
 def build_academy():
@@ -335,13 +219,7 @@ def build_academy():
 if __name__ == "__main__":
     print("warehouse", build_warehouse())
     print("house", build_house())
-    print("farm_field", build_farm_field())
-    print("farm_shed", build_farm_shed())
     print("rock_rubble", build_rubble())
-    build_stone_icon()
     build_food_icon()
-    build_population_icon()
-    build_carry("carry_stone.png", [STONE[1], STONE[3], STONE[5]])
-    build_carry("carry_food.png", pal("#8a7448", "#c4ad7c", "#e0cc9c"))
     print("academy", build_academy())
     print("done")

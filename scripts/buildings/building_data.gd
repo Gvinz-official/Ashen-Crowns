@@ -24,11 +24,9 @@ extends Resource
 ## blocks_movement is false, e.g. the farm shed.
 @export var blocked_cells: Array[Vector2i] = []
 
-@export_group("Storage")
+@export_group("Drop-off")
 ## Resource types workers may deliver here.
 @export var accepted_resources: Array[ResourceType.Type] = []
-## Storage added for every accepted resource type.
-@export var storage_capacity: int = 0
 
 @export_group("Population")
 ## Housing added to the population limit.

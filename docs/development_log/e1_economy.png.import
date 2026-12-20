@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bv2221e7515c1"
-path="res://.godot/imported/icon_iron.png-063d432bc3217e71fd23227556fd0fde.ctex"
+uid="uid://8ydd3jfec038"
+path="res://.godot/imported/e1_economy.png-c3c6908e84507f5beebb76907bdb8f86.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/icon_iron.png"
-dest_files=["res://.godot/imported/icon_iron.png-063d432bc3217e71fd23227556fd0fde.ctex"]
+source_file="res://docs/development_log/e1_economy.png"
+dest_files=["res://.godot/imported/e1_economy.png-c3c6908e84507f5beebb76907bdb8f86.ctex"]
 
 [params]
 

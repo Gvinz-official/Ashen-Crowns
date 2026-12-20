@@ -128,8 +128,6 @@ func _run() -> void:
 	_camera = _main.get_node("Camera")
 	_hud = _main.get_node("HUD")
 	_population = _main.get_node("PopulationManager")
-	_population.settings.food_per_person_per_minute = 0.0
-	_population.settings.growth_interval = 1.0e9
 	Engine.time_scale = TIME_SCALE
 	for n in get_nodes_in_group(&"units"):
 		_watch(n as Unit)
@@ -139,7 +137,7 @@ func _run() -> void:
 	_check(soldiers.size() == 4 and soldiers[0].data == SWORDSMAN, "4 swordsmen start near the Town Hall")
 	_check(bandits.size() == 4 and bandits[0].data == BANDIT, "bandit camp with 4 hostile units")
 	_check(bandits.all(func(b: Unit) -> bool: return not b.is_in_group(&"player_units")), "bandits are not player units")
-	_check(_population.get_population() == 7, "population counts workers and soldiers (7)")
+	_check(_population.get_population() == 11, "food counts workers (1) and soldiers (2): 11")
 	_check(soldiers[0].health == SWORDSMAN.max_health, "health comes from data (%d)" % SWORDSMAN.max_health)
 
 	# --- Box selection of the squad + command bar ---------------------------------
@@ -261,18 +259,15 @@ func _run() -> void:
 	var workers := _units(0, Worker)
 	var pop_before := _population.get_population()
 	var victim := workers[0] as Worker
-	var farm: Farm = null
-	for b in _world.get_buildings():
-		if b is Farm:
-			farm = b
-	victim.command_gather(farm)
-	await _wait_until(func() -> bool: return victim.phase == Worker.Phase.GATHERING, 30.0)
+	var mine: GoldMine = _world.find_gold_mines_near(_world.get_center_cell(), 12)[0]
+	victim.command_gather(mine)
+	await _wait_until(func() -> bool: return mine.occupant == victim, 30.0)
 	_selection.select_units([victim])
 	victim.take_damage(10000)
 	await process_frame
 	await process_frame
 	_check(victim.is_dead and _population.get_population() == pop_before - 1, "a killed worker leaves the population")
-	_check(farm.get_worker_count() == 0, "a killed farmer frees the farm slot")
+	_check(not is_instance_valid(mine.occupant), "a killed miner frees the gold mine")
 	_check(_selection.get_selected_units().is_empty(), "dead units drop out of the selection")
 
 	# --- Rules over the whole fight ----------------------------------------------------------

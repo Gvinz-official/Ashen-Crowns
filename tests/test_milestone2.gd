@@ -1,13 +1,15 @@
 extends SceneTree
-## Automated Milestone 2 checks (storage, delivery, farm, stone, population,
-## food consumption, HUD).
+## Economy checks (GDD section 6, reworked): gold from mines, wood from trees,
+## food as the army limit, upkeep, unlimited storage, drop-off rules, HUD.
 ##   godot --headless --path . --script res://tests/test_milestone2.gd
 ## Uses Engine.time_scale to fast-forward; exit code 0 = all passed.
 
 const TIME_SCALE := 8.0
+const G := ResourceType.Type.GOLD
 const W := ResourceType.Type.WOOD
-const S := ResourceType.Type.STONE
-const F := ResourceType.Type.FOOD
+const WAREHOUSE_SCENE := preload("res://scenes/buildings/warehouse.tscn")
+const WORKER_SCENE := preload("res://scenes/units/worker.tscn")
+const SWORD_SCENE := preload("res://scenes/units/swordsman.tscn")
 
 var _failures: int = 0
 var _main: Node
@@ -51,11 +53,21 @@ func _workers() -> Array[Worker]:
 	return result
 
 
-func _building(script_name: String) -> Building:
+func _building(display_name: String) -> Building:
 	for b in _world.get_buildings():
-		if b.data.display_name == script_name:
+		if b.data.display_name == display_name:
 			return b
 	return null
+
+
+func _spot(data: BuildingData, near: Vector2i) -> Vector2i:
+	for r in range(2, 16):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var c := near + Vector2i(dx, dy)
+				if _world.can_place(data, c):
+					return c
+	return Vector2i(-1, -1)
 
 
 func _click(button: MouseButton, world_pos: Vector2) -> void:
@@ -74,7 +86,7 @@ func _on_message(_u: Unit, text: String) -> void:
 
 
 func _run() -> void:
-	print("Milestone 2 tests")
+	print("Economy tests (Milestone 2, reworked)")
 	_main = (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
 	_main.spawn_rival = false   # this suite tests other systems; the AI has test_ai.gd
 	root.add_child(_main)
@@ -86,158 +98,158 @@ func _run() -> void:
 	_selection = _main.get_node("SelectionController")
 	_camera = _main.get_node("Camera")
 	_hud = _main.get_node("HUD")
-	var settings := _population.settings
-	# Isolate systems: no eating and no growth unless a test enables them.
-	settings.food_per_person_per_minute = 0.0
-	settings.growth_interval = 1.0e9
+	var economy := _population.settings
 	Engine.time_scale = TIME_SCALE
 	for w in _workers():
 		w.notified.connect(_on_message)
 
+	# --- Start of the game --------------------------------------------------------
 	var hall := _building("Ратуша")
-	var warehouse := _building("Склад")
-	var farm := _building("Ферма") as Farm
-	_check(hall != null and warehouse != null and farm != null and _world.get_buildings().size() == 5,
-		"starting buildings placed (hall, warehouse, farm, 2 houses)")
-
-	# --- Storage -------------------------------------------------------------
-	_check(_ledger.get_capacity(W) == 600 and _ledger.get_capacity(F) == 600,
-		"storage = Town Hall 200 + Warehouse 400")
+	_check(hall != null and _building("Дом") != null and _world.get_buildings().size() == 2,
+		"the settlement starts with a Town Hall and a house")
+	_check(_ledger.get_amount(G) == economy.starting_gold and _ledger.get_amount(W) == economy.starting_wood,
+		"start: %d gold, %d wood" % [economy.starting_gold, economy.starting_wood])
+	_check(_ledger.get_capacity(G) == ResourceLedger.UNLIMITED and _ledger.get_capacity(W) == ResourceLedger.UNLIMITED,
+		"storage is unlimited")
+	_check(_ledger.add(G, 100000) == 100000, "any amount can be stored")
+	_ledger.try_spend({G: 100000})
 	await process_frame
-	_check((_hud._capacity_labels[W] as Label).text == "/600", "HUD shows storage capacity")
-	_check(_ledger.get_amount(F) == settings.starting_food and _hud.get_resource_text(F) == str(settings.starting_food),
-		"starting food in ledger and HUD")
-	_check(_world.find_dropoff(W, warehouse.center_cell + Vector2i(0, -2)) == warehouse,
-		"nearest storage is chosen for delivery")
+	_check(_hud.get_resource_text(G) == str(_ledger.get_amount(G)) and _hud.get_resource_text(W) == str(_ledger.get_amount(W)),
+		"HUD shows gold and wood")
+	var mines := _world.find_gold_mines_near(hall.center_cell, 12)
+	_check(mines.size() == 1, "a gold mine is next to the Town Hall")
+	var mine: GoldMine = mines[0] if not mines.is_empty() else null
+	_check(hall.accepts(G) and hall.accepts(W), "the Town Hall takes gold and wood")
 
-	# --- Farm cells ----------------------------------------------------------
-	var origin := farm.get_footprint_origin()
-	_check(not _world.nav.is_walkable(origin) and _world.nav.is_walkable(origin + Vector2i(1, 1)),
-		"farm field is walkable, shed cell blocked")
-	_check(not _world.nav.is_walkable(warehouse.center_cell), "warehouse blocks movement")
-
-	# --- Farm production -----------------------------------------------------
+	# --- Mining: one worker inside, one trip = 10 gold -----------------------------
 	var workers := _workers()
-	var farmer := workers[0]
-	var food_before := _ledger.get_amount(F)
-	await _wait(3.0)
-	_check(_ledger.get_amount(F) == food_before, "an empty farm produces nothing")
-	farmer.command_gather(farm)
-	var farming := await _wait_until(func() -> bool: return farmer.phase == Worker.Phase.GATHERING, 30.0)
-	_check(farming and farm.get_worker_count() == 1, "worker walks into the field and farms")
-	var cap := farmer.data.carry_capacity
-	var full := await _wait_until(func() -> bool: return farmer.phase == Worker.Phase.TO_DROPOFF, cap * farm.data.production_interval + 5.0)
-	_check(full and farmer.carried_amount == cap and farmer.carried_type == F, "farmer harvests a full load of food")
-	_check(farm.get_worker_count() == 0, "farm slot is released while carrying")
-	var delivered := await _wait_until(func() -> bool: return _ledger.get_amount(F) > food_before, 30.0)
-	_check(delivered and _ledger.get_amount(F) == food_before + cap, "food is credited only on delivery (+%d)" % cap)
-	var back := await _wait_until(func() -> bool: return farmer.phase == Worker.Phase.GATHERING, 30.0)
-	_check(back, "farmer returns to the field")
+	var gold0 := _ledger.get_amount(G)
+	var amount0 := mine.amount
+	workers[0].command_gather(mine)
+	var inside := await _wait_until(func() -> bool: return mine.occupant == workers[0], 30.0)
+	_check(inside and not workers[0].visible, "the miner goes inside the mine")
+	_check(workers[0].get_status_text().begins_with("Добывает золото"), "status: «Добывает золото»")
+	var out := await _wait_until(func() -> bool: return workers[0].carried_amount > 0, 10.0)
+	_check(out and workers[0].visible and workers[0].carried_type == G and workers[0].carried_amount == mine.gold_per_trip,
+		"the miner comes out with %d gold" % mine.gold_per_trip)
+	_check(mine.amount == amount0 - mine.gold_per_trip, "the mine loses what was taken")
+	var delivered := await _wait_until(func() -> bool: return _ledger.get_amount(G) > gold0, 40.0)
+	_check(delivered and _ledger.get_amount(G) == gold0 + mine.gold_per_trip, "a trip brings exactly +%d gold" % mine.gold_per_trip)
+	# A long stay inside makes the queue visible.
+	mine.mine_time = 30.0
+	var inside_again := await _wait_until(func() -> bool: return mine.occupant == workers[0], 40.0)
+	workers[1].command_gather(mine)
+	var waited := await _wait_until(func() -> bool: return workers[1]._waiting, 30.0)
+	_check(inside_again and waited and mine.occupant == workers[0], "a second worker waits at the entrance (one inside)")
+	_check(workers[1].get_status_text().begins_with("Ждёт у шахты"), "status: «Ждёт у шахты»")
+	mine.mine_time = 1.0
+	var gold1 := _ledger.get_amount(G)
+	workers[0].command_gather(mine)
+	workers[1].command_gather(mine)
+	var most_inside := 0
+	for i in 200:
+		await _wait(0.1)
+		var n := 0
+		for wk in [workers[0], workers[1]]:
+			if not wk.visible:
+				n += 1
+		most_inside = maxi(most_inside, n)
+	_check(_ledger.get_amount(G) >= gold1 + 4 * mine.gold_per_trip, "two miners keep the gold coming (%+d)" % (_ledger.get_amount(G) - gold1))
+	_check(most_inside == 1, "never more than one worker inside")
 
-	# Slot limit: two more workers, max_workers = 2.
-	workers[1].command_gather(farm)
-	workers[2].command_gather(farm)
-	await _wait_until(func() -> bool: return workers[1].phase == Worker.Phase.GATHERING and workers[2].phase != Worker.Phase.TO_RESOURCE, 30.0)
-	await _wait(1.0)
-	_check(farm.get_worker_count() <= farm.data.max_workers, "farm never exceeds max workers (%d)" % farm.get_worker_count())
-	_check(workers[2].phase == Worker.Phase.IDLE and _messages.has("Здесь уже работает максимум рабочих"),
-		"extra worker is told the farm is full")
-
-	# --- Stone ---------------------------------------------------------------
-	var mason := workers[2]
-	var rocks := _world.find_resources_near(S, mason.get_cell(), 30)
-	var rock: ResourceNode = null
-	for r in rocks:
-		if not r.find_work_path(_world.nav, mason.get_cell()).is_empty():
-			rock = r
-			break
-	_check(rock != null, "a reachable rock exists")
-	if rock:
-		var stone_before := _ledger.get_amount(S)
-		mason.command_gather(rock)
-		var got_stone := await _wait_until(func() -> bool: return _ledger.get_amount(S) > stone_before, 120.0)
-		_check(got_stone and _ledger.get_amount(S) == stone_before + cap, "stone is mined and delivered (+%d)" % cap)
-		await process_frame
-		_check(_hud.get_resource_text(S) == str(_ledger.get_amount(S)), "HUD stone counter updated")
-
-	# --- Storage full: nothing is lost -----------------------------------------
-	for w in workers:
-		w.command_move(w.global_position)
-	var lumberjack := workers[1]
-	var trees := _world.find_resources_near(W, lumberjack.get_cell(), 14)
+	# --- Wood and the warehouse -------------------------------------------------------
+	var wh_data: BuildingData = load("res://data/buildings/warehouse.tres")
+	var warehouse := _world.place_building(WAREHOUSE_SCENE, _spot(wh_data, hall.center_cell + Vector2i(6, 4)), _ledger)
+	_check(warehouse.accepts(W) and not warehouse.accepts(G), "the warehouse takes wood only (gold goes to the Town Hall)")
+	var lumberjack := workers[2]
 	var tree: ResourceNode = null
-	for t in trees:
+	for t in _world.find_resources_near(W, lumberjack.get_cell(), 14):
 		if not t.find_work_path(_world.nav, lumberjack.get_cell()).is_empty():
 			tree = t
 			break
-	_ledger.set_capacity(W, 5)
-	_messages.clear()
+	var wood0 := _ledger.get_amount(W)
 	lumberjack.command_gather(tree)
-	var stalled := await _wait_until(func() -> bool: return _ledger.get_amount(W) == 5 and lumberjack.phase == Worker.Phase.IDLE, 60.0)
-	_check(stalled and lumberjack.carried_amount == cap - 5, "full storage: 5 stored, worker keeps the other 5")
-	_check(_messages.any(func(m: String) -> bool: return m.begins_with("Склад заполнен")), "player is told storage is full")
-	_ledger.set_capacity(W, _world.get_storage_capacity(W))
+	var cap := lumberjack.get_carry_capacity()
+	var wood_in := await _wait_until(func() -> bool: return _ledger.get_amount(W) >= wood0 + cap, 90.0)
+	_check(wood_in, "wood is chopped and delivered (+%d per load)" % cap)
 
-	# --- Deliver order + building selection ------------------------------------
-	_click(MOUSE_BUTTON_LEFT, lumberjack.global_position + Vector2(0, -8))
+	# --- Deliver order + building selection ---------------------------------------------
+	lumberjack.command_move(lumberjack.global_position)
+	lumberjack.carried_type = W
+	lumberjack.carried_amount = 5
+	var wood_before_click := _ledger.get_amount(W)
+	_camera.global_position = warehouse.global_position
 	await process_frame
+	_selection.select(lumberjack)
 	_click(MOUSE_BUTTON_RIGHT, warehouse.global_position + Vector2(0, -20))
 	await process_frame
-	_check(lumberjack.phase == Worker.Phase.TO_DROPOFF, "RMB on storage while carrying sends the worker to deliver")
+	_check(lumberjack.phase == Worker.Phase.TO_DROPOFF or (lumberjack.carried_amount == 0 and _ledger.get_amount(W) == wood_before_click + 5),
+		"RMB on a drop-off while carrying sends the worker to deliver")
 	var unloaded := await _wait_until(func() -> bool: return lumberjack.carried_amount == 0, 40.0)
-	_check(unloaded and _ledger.get_amount(W) == cap and lumberjack.phase == Worker.Phase.IDLE,
-		"manual delivery stores the rest and the worker waits")
-	_click(MOUSE_BUTTON_LEFT, warehouse.global_position + Vector2(0, -20))
+	_check(unloaded and lumberjack.phase == Worker.Phase.IDLE, "manual delivery: the worker unloads and waits")
+	_selection.select(warehouse)
 	await process_frame
-	_check(_selection.get_selected() == warehouse and warehouse.get_status_text().contains("Хранилище"),
-		"LMB on a building selects it and shows its info")
+	_check(_selection.get_selected() == warehouse and warehouse.get_status_text().contains("Принимает"),
+		"a selected warehouse says what it takes")
+	_selection.select(mine)
+	await process_frame
+	_check(mine.get_status_text().begins_with("Золото:"), "a selected mine shows the gold left")
 	_selection.select(null)
 
-	# --- Population growth -------------------------------------------------------
-	_check(_population.get_capacity() == 14, "housing = Town Hall 6 + 2 houses x 4")
+	# --- Food: supply limit -----------------------------------------------------------
+	_check(_population.get_capacity() == 18, "food = Town Hall 12 + house 6 (%d)" % _population.get_capacity())
+	_check(_population.get_population() == 11, "used food = 3 workers x1 + 4 swordsmen x2 (%d)" % _population.get_population())
 	await process_frame
-	_check(_hud.get_population_text() == "%d/14" % _population.get_population(), "HUD shows population/housing")
-	var pop_before := _population.get_population()
-	_ledger.add(F, 100)
-	var food_pre_growth := _ledger.get_amount(F)
-	settings.auto_growth = true   # optional mode; default is training in the Town Hall
-	settings.growth_interval = 5.0
-	var grew := await _wait_until(func() -> bool: return _population.get_population() == pop_before + 1, 8.0)
-	_check(grew, "population grows when there is housing and food")
-	_check(_ledger.get_amount(F) == food_pre_growth - settings.growth_food_cost,
-		"growth costs exactly %d food" % settings.growth_food_cost)
-	# Fill housing: growth must stop.
-	while _population.get_population() < _population.get_capacity():
-		_main._spawn_inhabitant()
-	await _wait(12.0)
-	_check(_population.get_population() == _population.get_capacity() and _population.get_growth_block_reason() == "Нет свободного жилья",
-		"no growth beyond housing")
-	settings.growth_interval = 1.0e9
-	settings.auto_growth = false
+	_check(_hud.get_population_text() == "11/18", "HUD shows food used/cap (%s)" % _hud.get_population_text())
+	_ledger.add(G, 2000)
+	for i in 7:
+		_main._spawn_inhabitant(WORKER_SCENE)
+	_check(_population.get_population() == 18, "food is full (18/18)")
+	_check(hall.get_train_error(WORKER_SCENE).begins_with("Не хватает еды"), "no training without free food")
+	var house_data: BuildingData = load("res://data/buildings/house.tres")
+	_world.place_building(load("res://scenes/buildings/house.tscn"), _spot(house_data, hall.center_cell + Vector2i(-6, 4)), _ledger)
+	_check(_population.get_capacity() == 24 and hall.get_train_error(WORKER_SCENE) == "", "a new house adds 6 food and training works again")
 
-	# --- Food consumption and hunger -------------------------------------------
-	var pop := _population.get_population()
-	settings.food_per_person_per_minute = 6.0   # 14 people -> 1.4 food/s
-	var food_start := _ledger.get_amount(F)
-	await _wait(10.0)
-	var eaten := food_start - _ledger.get_amount(F)
-	var expected := pop * 6.0 / 60.0 * 10.0
-	_check(absf(eaten - expected) <= 3.0, "consumption matches population (%d eaten, ~%.0f expected)" % [eaten, expected])
-	_ledger.try_spend({F: _ledger.get_amount(F)})
-	var starving := await _wait_until(func() -> bool: return _population.is_starving, 5.0)
-	_check(starving and _ledger.get_amount(F) == 0, "empty storage -> hunger, food never negative")
-	_check(_population.get_growth_block_reason() != "", "hunger blocks growth")
-	_check(_population.get_population() == pop, "hunger does not kill inhabitants")
-	_ledger.add(F, 50)
-	var fed := await _wait_until(func() -> bool: return not _population.is_starving, 5.0)
-	_check(fed, "hunger ends when food arrives")
-	settings.food_per_person_per_minute = 0.0
+	# --- Upkeep -----------------------------------------------------------------------
+	_check(_population.get_upkeep() == PopulationManager.Upkeep.NONE and _hud.get_upkeep_text().contains("нет"),
+		"no upkeep with a small army (HUD: %s)" % _hud.get_upkeep_text())
+	_check(PopulationManager.upkeep_for(40, economy) == PopulationManager.Upkeep.NONE
+		and PopulationManager.upkeep_for(41, economy) == PopulationManager.Upkeep.LOW
+		and PopulationManager.upkeep_for(70, economy) == PopulationManager.Upkeep.LOW
+		and PopulationManager.upkeep_for(71, economy) == PopulationManager.Upkeep.HIGH,
+		"upkeep thresholds: 0-40 none, 41-70 low, 71+ high")
+	var g := _ledger.get_amount(G)
+	hall.deposit(G, 10)
+	_check(_ledger.get_amount(G) == g + 10, "no upkeep: a trip gives 10 gold")
+	while _population.get_population() < 41:
+		_main._spawn_inhabitant(SWORD_SCENE)
+	await _wait(0.3)
+	_check(_population.get_upkeep() == PopulationManager.Upkeep.LOW and _hud.get_upkeep_text().contains("низкое"),
+		"41+ food: low upkeep (HUD: %s)" % _hud.get_upkeep_text())
+	g = _ledger.get_amount(G)
+	hall.deposit(G, 10)
+	_check(_ledger.get_amount(G) == g + 7, "low upkeep: a trip gives 7 gold")
+	while _population.get_population() < 71:
+		_main._spawn_inhabitant(SWORD_SCENE)
+	await _wait(0.3)
+	g = _ledger.get_amount(G)
+	hall.deposit(G, 10)
+	_check(_population.get_upkeep() == PopulationManager.Upkeep.HIGH and _ledger.get_amount(G) == g + 4,
+		"71+ food: high upkeep, a trip gives 4 gold")
+	var w := _ledger.get_amount(W)
+	hall.deposit(W, 10)
+	_check(_ledger.get_amount(W) == w + 10, "upkeep never touches wood")
 
-	_check(_ledger.get_amount(W) >= 0 and _ledger.get_amount(S) >= 0 and _ledger.get_amount(F) >= 0,
-		"no resource is negative")
-	var free := _ledger.get_free_space(F)
-	_check(_ledger.add(F, 100000) == free and _ledger.get_amount(F) == _ledger.get_capacity(F),
-		"adding beyond capacity stores only the free space")
+	# --- Mine depletion -----------------------------------------------------------------
+	var miner := workers[0]
+	miner.command_gather(mine)
+	workers[1].command_move(workers[1].global_position)
+	mine.amount = mine.gold_per_trip
+	var collapsed := await _wait_until(func() -> bool: return mine.is_depleted(), 40.0)
+	_check(collapsed and mine.get_display_name() == "Обрушенная шахта", "an empty mine collapses")
+	await _wait(2.0)
+	_check(not mine.try_reserve(miner) and not is_instance_valid(mine.occupant), "a collapsed mine takes nobody")
+	_check(_ledger.get_amount(G) >= 0 and _ledger.get_amount(W) >= 0, "no resource is negative")
 	_finish()
 
 

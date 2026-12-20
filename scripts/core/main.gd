@@ -18,11 +18,11 @@ const RIVAL_DISTANCE := 0.55
 ## Starting layout: scene and offset (cells) from the map centre.
 const STARTING_BUILDINGS := [
 	[preload("res://scenes/buildings/town_hall.tscn"), Vector2i(0, 0)],
-	[preload("res://scenes/buildings/warehouse.tscn"), Vector2i(0, -6)],
-	[preload("res://scenes/buildings/farm.tscn"), Vector2i(6, 2)],
-	[preload("res://scenes/buildings/house.tscn"), Vector2i(-5, -1)],
 	[preload("res://scenes/buildings/house.tscn"), Vector2i(3, -4)],
 ]
+## The starting gold mine (centre offset from the map centre) and its gold.
+const START_MINE_OFFSET := Vector2i(-1, -6)
+const START_MINE_GOLD := 9000
 
 @onready var _world: WorldMap = $World
 @onready var _camera: RTSCamera = $Camera
@@ -44,11 +44,8 @@ func _ready() -> void:
 	_ledger.amount_changed.connect(_hud.set_resource_amount)
 	_ledger.capacity_changed.connect(_hud.set_resource_capacity)
 	_world.building_placed.connect(func(b: Building) -> void:
-		_update_storage_capacity()
 		b.unit_trained.connect(_on_unit_trained)
 		b.research_changed.connect(_on_research_changed))
-	_world.building_completed.connect(func(_b: Building) -> void: _update_storage_capacity())
-	_world.building_removed.connect(func(_b: Building) -> void: _update_storage_capacity())
 	_selection.setup(_world)
 	_selection.selection_changed.connect(_hud.show_selection)
 	_selection.scheme_changed.connect(_hud.set_control_scheme)
@@ -65,7 +62,7 @@ func _ready() -> void:
 
 	_population.setup(_world, _ledger, ECONOMY, _spawn_inhabitant)
 	_population.population_changed.connect(_hud.set_population)
-	_population.starvation_changed.connect(_hud.set_starving)
+	_population.upkeep_changed.connect(_hud.set_upkeep)
 	_population.notified.connect(_hud.show_message)
 	_hud.bind_population(_population)
 
@@ -169,9 +166,8 @@ func _spawn_bandit_camp() -> void:
 		_world.spawn_unit(BANDIT_SCENE, cell)
 
 
-## Research finished: storage and unit stats change, the player is told.
+## Research finished: unit stats change, the player is told.
 func _on_progression_changed(p: Progression) -> void:
-	_update_storage_capacity()
 	for node in get_tree().get_nodes_in_group(&"player_units"):
 		(node as Unit).refresh_stats()
 	_hud.set_era(p.era)
@@ -229,9 +225,9 @@ func _spawn_starting_settlement() -> void:
 		var building := _world.place_building(entry[0], center + entry[1], _ledger)
 		if _town_hall == null:
 			_town_hall = building
+	_world.place_gold_mine(center + START_MINE_OFFSET, START_MINE_GOLD)
+	_add_starting(ResourceType.Type.GOLD, ECONOMY.starting_gold)
 	_add_starting(ResourceType.Type.WOOD, ECONOMY.starting_wood)
-	_add_starting(ResourceType.Type.STONE, ECONOMY.starting_stone)
-	_add_starting(ResourceType.Type.FOOD, ECONOMY.starting_food)
 	for i in ECONOMY.starting_workers:
 		_spawn_inhabitant()
 	for i in ECONOMY.starting_soldiers:
@@ -241,11 +237,6 @@ func _spawn_starting_settlement() -> void:
 func _add_starting(type: ResourceType.Type, amount: int) -> void:
 	if amount > 0:
 		_ledger.add(type, amount)
-
-
-func _update_storage_capacity() -> void:
-	for type: int in ResourceType.Type.values():
-		_ledger.set_capacity(type, _world.get_storage_capacity(type))
 
 
 ## Creates one unit next to the Town Hall (start and population growth).

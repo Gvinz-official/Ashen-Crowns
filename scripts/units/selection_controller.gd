@@ -11,9 +11,9 @@ extends Node2D
 ##     units selected gives a context order; RMB deselects.
 ##   RMB orders (Warcraft III): LMB selects, RMB gives a context order.
 ##
-## Context orders: enemy -> soldiers attack; construction site -> workers
-## build; tree/rock -> gather; farm -> work the field; storage while
-## carrying -> deliver; anything else -> move (spread over cells).
+## Context orders: enemy -> soldiers attack; gold mine / tree -> workers
+## gather; construction site -> build; storage while carrying -> deliver;
+## anything else -> move (spread over cells).
 ##
 ## Commands: Q then click = attack-move, X = stop, H = hold position.
 ## Control groups: Ctrl+1..9 assigns, 1..9 selects, pressing twice
@@ -312,6 +312,9 @@ func _left_click(world_pos: Vector2, shift: bool, double: bool) -> void:
 		issue_order(world_pos, true)
 		return
 	var building := _world.pick_building(world_pos)
+	if building == null and _world.pick_gold_mine(world_pos) != null:
+		select(_world.pick_gold_mine(world_pos))   # inspect the mine
+		return
 	if left_click_orders and building == null and _selected_trainer() != null:
 		_set_rally(_selected_trainer(), world_pos)   # LMB scheme: ground click = rally
 		return
@@ -400,6 +403,15 @@ func issue_order(world_pos: Vector2, building_click_selects: bool = false) -> bo
 		_world.flash_target(enemy)
 		return true
 
+	var mine := _world.pick_gold_mine(world_pos)
+	if mine != null and not mine.is_depleted() and not workers.is_empty():
+		for w in workers:
+			w.command_gather(mine)
+		_move_others(units, workers, mine.global_position)
+		_world.show_click_marker(world_pos, ClickIndicator.Kind.ACTION)
+		_world.flash_target(mine)
+		return true
+
 	var resource := _world.pick_resource(world_pos)
 	if resource != null and not resource.is_depleted() and not workers.is_empty():
 		for w in workers:
@@ -420,10 +432,6 @@ func issue_order(world_pos: Vector2, building_click_selects: bool = false) -> bo
 		if not building.is_constructed:
 			for w in workers:
 				w.command_build(building)
-			ordered = true
-		elif building is Farm:
-			for w in workers:
-				w.command_gather(building)
 			ordered = true
 		elif building.is_dropoff():
 			for w in workers:

@@ -3,9 +3,9 @@ extends Resource
 ## A technology or an era advance (data/progression/techs/*.tres).
 ##
 ## Effects are named bonuses summed per team (see Progression.bonus):
-##   gather_wood / gather_stone / gather_iron / gather_food   +x = x*100% faster
-##   carry_capacity      +x resource units per trip
-##   storage             +x = x*100% more storage
+##   gather_wood / gather_gold   +x = x*100% faster chopping / mining
+##   carry_capacity      +x wood per trip
+##   build_speed         +x = x*100% faster construction
 ##   <unit>_health / <unit>_damage / <unit>_armor   flat, <unit> = unit data
 ##                       file name, e.g. swordsman_damage
 

@@ -7,9 +7,9 @@
 [resource]
 script = ExtResource("1_script")
 display_name = "Тачки"
-description = "Рабочий за один заход несёт на 5 единиц больше."
+description = "Рабочий за один заход несёт на 5 дерева больше."
 era = 2
-cost = Dictionary[int, int]({0: 80, 2: 20})
+cost = Dictionary[int, int]({4: 150, 0: 100})
 research_time = 35.0
 research_building = ExtResource("2_building")
 prerequisites = Array[Resource]([ExtResource("3_pre")])

@@ -1,6 +1,6 @@
 extends SceneTree
 ## Barracks: buildable by workers, trains swordsmen only once finished,
-## costs food and iron, needs housing, trained soldiers fight.
+## costs gold and wood, needs free food (2), trained soldiers fight.
 ##   godot --headless --path . --script res://tests/test_barracks.gd
 
 const TIME_SCALE := 8.0
@@ -8,9 +8,7 @@ const SWORDSMAN_SCENE := preload("res://scenes/units/swordsman.tscn")
 const SWORDSMAN := preload("res://data/units/swordsman.tres")
 const BARRACKS := preload("res://data/buildings/barracks.tres")
 const W := ResourceType.Type.WOOD
-const S := ResourceType.Type.STONE
-const I := ResourceType.Type.IRON
-const F := ResourceType.Type.FOOD
+const G := ResourceType.Type.GOLD
 
 var _failures: int = 0
 var _main: Node
@@ -67,7 +65,6 @@ func _run() -> void:
 	_hud = _main.get_node("HUD")
 	_population = _main.get_node("PopulationManager")
 	_placer = _main.get_node("BuildPlacer")
-	_population.settings.food_per_person_per_minute = 0.0
 	Engine.time_scale = TIME_SCALE
 
 	var index := -1
@@ -79,7 +76,7 @@ func _run() -> void:
 
 	# --- Build it with a worker -----------------------------------------------------
 	_ledger.add(W, 200)
-	_ledger.add(S, 100)
+	_ledger.add(G, 200)
 	var spot := Vector2i(-1, -1)
 	for r in range(4, 16):
 		for dy in range(-r, r + 1):
@@ -88,10 +85,10 @@ func _run() -> void:
 				if spot.x < 0 and _world.can_place(BARRACKS, c):
 					spot = c
 	var wood0 := _ledger.get_amount(W)
-	var stone0 := _ledger.get_amount(S)
+	var gold0 := _ledger.get_amount(G)
 	var site := _world.start_construction(_placer.catalog.get_scene(index), BARRACKS, spot, _ledger)
-	_check(site != null and _ledger.get_amount(W) == wood0 - 60 and _ledger.get_amount(S) == stone0 - 20,
-		"placing barracks costs 60 wood and 20 stone")
+	_check(site != null and _ledger.get_amount(W) == wood0 - 60 and _ledger.get_amount(G) == gold0 - 160,
+		"placing barracks costs 160 gold and 60 wood")
 	_selection.select(site)
 	await _wait(0.3)
 	_check(not _hud.is_production_visible(), "unfinished barracks show no training panel")
@@ -105,31 +102,34 @@ func _run() -> void:
 	_check(built, "a worker builds the barracks")
 
 	# --- Train a swordsman -------------------------------------------------------------
+	_ledger.try_spend({G: _ledger.get_amount(G)})
 	_selection.select(site)
 	await _wait(0.3)
 	_check(_hud.is_production_visible(), "selected barracks show the training panel")
-	_check(_hud.get_train_button(0).disabled and site.get_train_error(SWORDSMAN_SCENE).contains("железо"),
-		"without iron the swordsman button is disabled and says so")
-	_ledger.add(I, 50)
-	_ledger.add(F, 100)
+	_check(_hud.get_train_button(0).disabled and site.get_train_error(SWORDSMAN_SCENE).contains("золото"),
+		"without gold the swordsman button is disabled and says so")
+	_ledger.add(G, 300)
+	_ledger.add(W, 100)
 	await _wait(0.3)
-	_check(not _hud.get_train_button(0).disabled, "with food and iron the button is enabled")
-	var iron0 := _ledger.get_amount(I)
-	var food0 := _ledger.get_amount(F)
+	_check(not _hud.get_train_button(0).disabled, "with gold and wood the button is enabled")
+	var g0 := _ledger.get_amount(G)
+	var w0 := _ledger.get_amount(W)
+	var food_used0 := _population.get_population()
 	var count0 := _soldiers().size()
 	_hud.get_train_button(0).emit_signal(&"pressed")
 	await process_frame
-	_check(_ledger.get_amount(I) == iron0 - 10 and _ledger.get_amount(F) == food0 - 30, "a swordsman costs 30 food and 10 iron")
+	_check(_ledger.get_amount(G) == g0 - 120 and _ledger.get_amount(W) == w0 - 20, "a swordsman costs 120 gold and 20 wood")
 	var trained := await _wait_until(func() -> bool: return _soldiers().size() == count0 + 1, SWORDSMAN.train_time + 3.0)
 	_check(trained, "the swordsman is trained in %.0f s" % SWORDSMAN.train_time)
 	var recruit := _soldiers()[-1] as Soldier
+	_check(_population.get_population() == food_used0 + 2, "a swordsman takes 2 food")
 	_check(recruit.team == Unit.PLAYER_TEAM and recruit.health == SWORDSMAN.max_health, "the recruit is a full-health player swordsman")
 
-	# --- Housing limit applies to soldiers too ------------------------------------------
+	# --- The food limit applies to soldiers too ------------------------------------------
 	while _population.get_population() < _population.get_capacity():
 		_main._spawn_inhabitant()
 	await _wait(0.3)
-	_check(site.get_train_error(SWORDSMAN_SCENE).begins_with("Нет свободного жилья"), "soldiers also need free housing")
+	_check(site.get_train_error(SWORDSMAN_SCENE).begins_with("Не хватает еды"), "soldiers also need free food")
 
 	# --- The recruit fights ----------------------------------------------------------------
 	var bandit := _world.spawn_unit(preload("res://scenes/units/bandit.tscn"),

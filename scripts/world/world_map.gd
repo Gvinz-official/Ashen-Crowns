@@ -21,10 +21,10 @@ const PROP_SCENES := {
 	&"bush_a": preload("res://scenes/world/props/bush_a.tscn"),
 	&"rock_large": preload("res://scenes/world/props/rock_large.tscn"),
 	&"rock_small": preload("res://scenes/world/props/rock_small.tscn"),
-	&"iron_deposit": preload("res://scenes/world/props/iron_deposit.tscn"),
 	&"dead_tree_a": preload("res://scenes/world/props/dead_tree_a.tscn"),
 	&"dead_tree_b": preload("res://scenes/world/props/dead_tree_b.tscn"),
 }
+const GOLD_MINE_SCENE := preload("res://scenes/world/gold_mine.tscn")
 const POI_SCENES := {
 	&"ancient_ruins": preload("res://scenes/world/poi/ancient_ruins.tscn"),
 	&"abandoned_mine": preload("res://scenes/world/poi/abandoned_mine.tscn"),
@@ -41,6 +41,8 @@ var _props_by_cell: Dictionary = {}      # Vector2i -> WorldProp
 var _resources_by_cell: Dictionary = {}  # Vector2i -> ResourceNode (not depleted)
 var _buildings: Array[Building] = []
 var _pois: Array[PointOfInterest] = []
+var _gold_mines: Array[GoldMine] = []
+var _mine_cells: Dictionary = {}         # Vector2i -> GoldMine
 ## Single source of truth for which building stands on each cell.
 var _occupancy: Dictionary = {}          # Vector2i -> Building
 ## Reason of the last failed start_construction(), for the UI.
@@ -65,6 +67,8 @@ func build(data: MapData) -> void:
 	_resources_by_cell.clear()
 	_buildings.clear()
 	_pois.clear()
+	_gold_mines.clear()
+	_mine_cells.clear()
 	_occupancy.clear()
 	for layer_name: String in TerrainTypes.LAYER_NAMES.values():
 		(_terrain_root.get_node(layer_name) as TileMapLayer).clear()
@@ -84,6 +88,8 @@ func build(data: MapData) -> void:
 		_spawn_prop(prop)
 	for poi: Dictionary in data.pois:
 		_spawn_poi(poi)
+	for mine: Dictionary in data.gold_mines:
+		place_gold_mine(mine.cell, mine.amount)
 
 	fog.setup(self)
 	map_built.emit(data.size)
@@ -201,6 +207,8 @@ func get_placement_error(data: BuildingData, center: Vector2i) -> String:
 			return "Нельзя строить на воде"
 		if _occupancy.has(cell):
 			return "Место занято зданием"
+		if _mine_cells.has(cell):
+			return "Мешает золотая шахта"
 		var prop: WorldProp = _props_by_cell.get(cell)
 		if prop != null and prop.blocks_movement:
 			return "Мешают деревья или камни"
@@ -269,6 +277,57 @@ func clear_props_around(center: Vector2i, radius: int) -> void:
 			_remove_prop_at(center + Vector2i(dx, dy))
 
 
+# --- Gold mines ------------------------------------------------------------------
+
+## Whether a 3x3 gold mine fits centred on `center` (map, water, buildings,
+## other mines; props underneath are cleared when placed).
+func can_place_gold_mine(center: Vector2i) -> bool:
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var c := center + Vector2i(dx, dy)
+			if not map_data.is_inside(c) or map_data.get_terrain(c) == TerrainTypes.Type.WATER \
+					or _occupancy.has(c) or _mine_cells.has(c):
+				return false
+	return true
+
+
+func place_gold_mine(center: Vector2i, amount: int) -> GoldMine:
+	var mine := GOLD_MINE_SCENE.instantiate() as GoldMine
+	mine.center_cell = center
+	mine.amount = amount
+	for cell in mine.get_footprint_cells():
+		_remove_prop_at(cell)
+		_mine_cells[cell] = mine
+		nav.set_blocked(cell, true)
+	mine.position = cell_to_world(center)
+	_objects.add_child(mine)
+	_gold_mines.append(mine)
+	return mine
+
+
+func get_gold_mines() -> Array[GoldMine]:
+	return _gold_mines
+
+
+## Gold mines with gold left within `radius` cells of `cell`, nearest first.
+func find_gold_mines_near(cell: Vector2i, radius: int) -> Array[GoldMine]:
+	var found: Array[GoldMine] = []
+	for m in _gold_mines:
+		if not m.is_depleted() and Vector2(m.center_cell - cell).length() <= radius:
+			found.append(m)
+	found.sort_custom(func(a: GoldMine, b: GoldMine) -> bool:
+		return Vector2(a.center_cell - cell).length_squared() < Vector2(b.center_cell - cell).length_squared())
+	return found
+
+
+## Gold mine under `world_pos` (sprite pixels), or null.
+func pick_gold_mine(world_pos: Vector2) -> GoldMine:
+	for m in _gold_mines:
+		if m.visible and m.hit_test(world_pos):
+			return m
+	return null
+
+
 func get_building_at(cell: Vector2i) -> Building:
 	return _occupancy.get(cell)
 
@@ -290,23 +349,29 @@ func get_buildings() -> Array[Building]:
 	return _buildings
 
 
-## Sum of housing provided by the finished buildings of `team`.
+const ECONOMY := preload("res://data/balance/economy.tres")
+
+
+## Food provided by the finished buildings of `team`, capped at max_food.
 func get_population_capacity(team: int = Unit.PLAYER_TEAM) -> int:
 	var total := 0
 	for b in _buildings:
 		if b.is_constructed and b.team == team:
 			total += b.data.population_capacity
+	return mini(total, ECONOMY.max_food)
+
+
+## Food occupied by the living units of `team`.
+func get_food_used(team: int = Unit.PLAYER_TEAM) -> int:
+	var total := 0
+	for node in get_tree().get_nodes_in_group(Unit.team_group(team)):
+		total += (node as Unit).data.food_cost
 	return total
 
 
-## Sum of storage for `type` over the finished buildings of `team`,
-## including technology bonuses.
-func get_storage_capacity(type: ResourceType.Type, team: int = Unit.PLAYER_TEAM) -> int:
-	var total := 0
-	for b in _buildings:
-		if b.team == team and b.accepts(type):
-			total += b.data.storage_capacity
-	return roundi(total * (1.0 + bonus(team, "storage")))
+## Share of mined gold `team` keeps under its current upkeep.
+func get_upkeep_factor(team: int) -> float:
+	return PopulationManager.upkeep_factor(PopulationManager.upkeep_for(get_food_used(team), ECONOMY), ECONOMY)
 
 
 # --- Progression (eras and technologies per team) ------------------------------

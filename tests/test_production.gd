@@ -5,11 +5,11 @@ extends SceneTree
 ## - queueing pays the cost, cancelling refunds it, the queue holds 5;
 ## - training takes time, needs housing and food, units step out at the
 ##   rally point;
-## - no automatic population growth by default.
+## - no automatic population growth; food is a supply limit.
 ##   godot --headless --path . --script res://tests/test_production.gd
 
 const TIME_SCALE := 8.0
-const F := ResourceType.Type.FOOD
+const G := ResourceType.Type.GOLD
 const WORKER_SCENE := preload("res://scenes/units/worker.tscn")
 const WORKER := preload("res://data/units/worker.tres")
 const HOUSE_SCENE := preload("res://scenes/buildings/house.tscn")
@@ -81,7 +81,6 @@ func _run() -> void:
 	_camera = _main.get_node("Camera")
 	_hud = _main.get_node("HUD")
 	_population = _main.get_node("PopulationManager")
-	_population.settings.food_per_person_per_minute = 0.0
 	Engine.time_scale = TIME_SCALE
 	var hall := _world.get_building_at(_world.get_center_cell())
 
@@ -100,10 +99,8 @@ func _run() -> void:
 	_selection.select(hall)
 	await _wait(0.3)
 	_check(_hud.is_production_visible() and not _hud.is_build_menu_visible(), "Town Hall selected: the training panel appears")
-	var warehouse: Building = null
-	for b in _world.get_buildings():
-		if b.data.display_name == "Склад":
-			warehouse = b
+	var warehouse := _world.place_building(load("res://scenes/buildings/warehouse.tscn"),
+		_free_spot(load("res://data/buildings/warehouse.tres")), _ledger)
 	_selection.select(warehouse)
 	await _wait(0.3)
 	_check(not _hud.is_production_visible(), "a warehouse has no training panel")
@@ -116,11 +113,11 @@ func _run() -> void:
 	_check(_population.get_population() == pop0, "no automatic growth: population only changes by training")
 
 	# --- Train a worker via the HUD button ----------------------------------------------
-	var food0 := _ledger.get_amount(F)
-	var cost: int = WORKER.cost[F]
+	var food0 := _ledger.get_amount(G)
+	var cost: int = WORKER.cost[G]
 	_hud.get_train_button(0).emit_signal(&"pressed")
 	await process_frame
-	_check(hall.queue.size() == 1 and _ledger.get_amount(F) == food0 - cost, "queueing a worker pays %d food at once" % cost)
+	_check(hall.queue.size() == 1 and _ledger.get_amount(G) == food0 - cost, "queueing a worker pays %d gold at once" % cost)
 	await _wait(WORKER.train_time * 0.5)
 	_check(hall.get_train_ratio() > 0.3 and _population.get_population() == pop0, "training takes time (%.0f%%)" % (hall.get_train_ratio() * 100))
 	var trained := await _wait_until(func() -> bool: return _population.get_population() == pop0 + 1, WORKER.train_time)
@@ -129,18 +126,18 @@ func _run() -> void:
 	_check(_world.nav.is_walkable(newest.get_cell()), "the new worker stands on a free walkable cell")
 
 	# --- Queue: 5 max, cancel refunds -----------------------------------------------
-	_ledger.add(F, 400)
-	var food1 := _ledger.get_amount(F)
+	_ledger.add(G, 400)
+	var food1 := _ledger.get_amount(G)
 	for i in 6:
 		_hud.get_train_button(0).emit_signal(&"pressed")
 	await process_frame
 	_check(hall.queue.size() == Building.MAX_QUEUE, "the queue holds at most %d" % Building.MAX_QUEUE)
-	_check(_ledger.get_amount(F) == food1 - cost * Building.MAX_QUEUE, "only queued units are paid for")
+	_check(_ledger.get_amount(G) == food1 - cost * Building.MAX_QUEUE, "only queued units are paid for")
 	await _wait(0.3)
 	_hud.get_queue_button(4).emit_signal(&"pressed")
 	_hud.get_queue_button(0).emit_signal(&"pressed")
 	await process_frame
-	_check(hall.queue.size() == 3 and _ledger.get_amount(F) == food1 - cost * 3 and hall.train_progress == 0.0,
+	_check(hall.queue.size() == 3 and _ledger.get_amount(G) == food1 - cost * 3 and hall.train_progress == 0.0,
 		"clicking queue slots cancels them with a full refund")
 
 	# --- Housing limit ------------------------------------------------------------------
@@ -149,26 +146,28 @@ func _run() -> void:
 	while _population.get_population() < _population.get_capacity():
 		_main._spawn_inhabitant()
 	await _wait(0.3)
-	_check(hall.get_train_error(WORKER_SCENE).begins_with("Нет свободного жилья") and _hud.get_train_button(0).disabled,
-		"with no free housing the button is disabled and explains why")
+	_check(hall.get_train_error(WORKER_SCENE).begins_with("Не хватает еды") and _hud.get_train_button(0).disabled,
+		"with no free food the button is disabled and explains why")
 	var house := _world.start_construction(HOUSE_SCENE, HOUSE,
 		_free_house_spot(), _ledger)
 	if house == null:
 		_ledger.add(ResourceType.Type.WOOD, 100)
+		_ledger.add(G, 100)
 		house = _world.start_construction(HOUSE_SCENE, HOUSE, _free_house_spot(), _ledger)
 	house.add_build_progress(1000.0)
 	await _wait(0.3)
 	_check(hall.get_train_error(WORKER_SCENE) == "", "a new house allows training again")
 
-	# --- Not enough food --------------------------------------------------------------
-	_ledger.try_spend({F: _ledger.get_amount(F)})
+	# --- Not enough gold --------------------------------------------------------------
+	_ledger.try_spend({G: _ledger.get_amount(G)})
 	await _wait(0.3)
-	_check(hall.get_train_error(WORKER_SCENE).begins_with("Не хватает") and _hud.get_train_button(0).disabled,
-		"without food the button is disabled and explains why")
-	_check(hall.enqueue(WORKER_SCENE) != "" and hall.queue.is_empty(), "nothing is queued or paid without food")
+	_check(hall.get_train_error(WORKER_SCENE).begins_with("Не хватает") and not hall.get_train_error(WORKER_SCENE).contains("еды")
+		and _hud.get_train_button(0).disabled,
+		"without gold the button is disabled and explains why")
+	_check(hall.enqueue(WORKER_SCENE) != "" and hall.queue.is_empty(), "nothing is queued or paid without gold")
 
 	# --- Rally point --------------------------------------------------------------------
-	_ledger.add(F, 100)
+	_ledger.add(G, 100)
 	_selection.select(hall)
 	var rally := _world.cell_to_world(_world.nav.nearest_walkable(_world.get_center_cell() + Vector2i(0, 7), 3))
 	_rmb(rally)
@@ -184,7 +183,10 @@ func _run() -> void:
 
 
 func _free_house_spot() -> Vector2i:
-	var data := HOUSE
+	return _free_spot(HOUSE)
+
+
+func _free_spot(data: BuildingData) -> Vector2i:
 	for r in range(3, 14):
 		for dy in range(-r, r + 1):
 			for dx in range(-r, r + 1):

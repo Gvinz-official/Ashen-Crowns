@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://vci7ngquyllv"
-path="res://.godot/imported/icon_stone.png-a846c716d0ce2b684d91ed86014ce765.ctex"
+uid="uid://ws1rfgcdnpwm"
+path="res://.godot/imported/gold_mine.png-446e3c4b686128b68618c429d4b4dfa4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/icon_stone.png"
-dest_files=["res://.godot/imported/icon_stone.png-a846c716d0ce2b684d91ed86014ce765.ctex"]
+source_file="res://assets/sprites/environment/gold_mine.png"
+dest_files=["res://.godot/imported/gold_mine.png-446e3c4b686128b68618c429d4b4dfa4.ctex"]
 
 [params]
 

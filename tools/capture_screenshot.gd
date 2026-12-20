@@ -4,7 +4,7 @@ extends SceneTree
 ##   godot --path . --script res://tools/capture_screenshot.gd -- \
 ##       <out.png> [zoom=2] [seconds=0] [focus_dx=0] [focus_dy=0] [busy=0]
 ## focus_dx/dy are cell offsets from the map centre. busy=1 sends workers to
-## the nearest trees, rocks and the farm before fast-forwarding.
+## the gold mine and the nearest trees before fast-forwarding.
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -44,18 +44,12 @@ func _run() -> void:
 
 func _assign_workers(world: WorldMap) -> void:
 	var workers := get_nodes_in_group(&"workers")
-	var farm: Farm = null
-	for b in world.get_buildings():
-		if b is Farm:
-			farm = b
 	for i in workers.size():
 		var w := workers[i] as Worker
-		if i == 0 and farm:
-			w.command_gather(farm)
-		elif i == 1:
-			var rocks := world.find_resources_near(ResourceType.Type.STONE, w.get_cell(), 20)
-			if not rocks.is_empty():
-				w.command_gather(rocks[0])
+		if i < 2:
+			var mines := world.find_gold_mines_near(w.get_cell(), 20)
+			if not mines.is_empty():
+				w.command_gather(mines[0])
 		else:
 			var trees := world.find_resources_near(ResourceType.Type.WOOD, w.get_cell(), 14)
 			if trees.size() > i:

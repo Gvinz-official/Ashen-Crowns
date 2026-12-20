@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dnuh4q4vl76ho"
-path="res://.godot/imported/carry_food.png-381eb1c67a653d0c03241c9ef717422d.ctex"
+uid="uid://dl0g5fyhbcq5n"
+path="res://.godot/imported/gold_mine_depleted.png-1e9db7276b0a372f7c946663228d39b7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/units/carry_food.png"
-dest_files=["res://.godot/imported/carry_food.png-381eb1c67a653d0c03241c9ef717422d.ctex"]
+source_file="res://assets/sprites/environment/gold_mine_depleted.png"
+dest_files=["res://.godot/imported/gold_mine_depleted.png-1e9db7276b0a372f7c946663228d39b7.ctex"]
 
 [params]
 

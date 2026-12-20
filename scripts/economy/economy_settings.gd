@@ -3,21 +3,20 @@ extends Resource
 ## Settlement-wide balance values (data/balance/economy.tres).
 
 @export_group("Start")
-@export var starting_wood: int = 0
-@export var starting_stone: int = 0
-@export var starting_food: int = 50
+@export var starting_gold: int = 400
+@export var starting_wood: int = 150
 @export var starting_workers: int = 3
 @export var starting_soldiers: int = 4
 
-@export_group("Food")
-## Food eaten per inhabitant per minute of game time.
-@export var food_per_person_per_minute: float = 3.0
+@export_group("Food (army limit)")
+## Hard ceiling of food any team can provide.
+@export var max_food: int = 100
 
-@export_group("Growth")
-## false (default): new inhabitants are trained in the Town Hall.
-## true: the Town Hall also raises inhabitants by itself over time.
-@export var auto_growth: bool = false
-## Seconds the Town Hall needs to raise a new inhabitant.
-@export var growth_interval: float = 25.0
-## Food spent when a new inhabitant appears.
-@export var growth_food_cost: int = 20
+@export_group("Upkeep")
+## Food used above this -> low upkeep.
+@export var low_upkeep_from: int = 41
+## Food used above this -> high upkeep.
+@export var high_upkeep_from: int = 71
+## Share of mined gold that reaches storage under low / high upkeep.
+@export var low_upkeep_factor: float = 0.7
+@export var high_upkeep_factor: float = 0.4

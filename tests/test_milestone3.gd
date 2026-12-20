@@ -6,7 +6,7 @@ extends SceneTree
 
 const TIME_SCALE := 8.0
 const W := ResourceType.Type.WOOD
-const S := ResourceType.Type.STONE
+const G := ResourceType.Type.GOLD
 
 var _failures: int = 0
 var _main: Node
@@ -112,26 +112,25 @@ func _run() -> void:
 	_camera = _main.get_node("Camera")
 	_hud = _main.get_node("HUD")
 	_catalog = _placer.catalog
-	_population.settings.food_per_person_per_minute = 0.0
-	_population.settings.growth_interval = 1.0e9
 	Engine.time_scale = TIME_SCALE
 
 	# --- Catalog + menu ----------------------------------------------------------
 	_check(_catalog.size() >= 3, "catalog offers the buildings (%d)" % _catalog.size())
 	var house_i := _catalog_index("Дом")
-	var farm_i := _catalog_index("Ферма")
+	var barracks_i := _catalog_index("Казармы")
 	var wh_i := _catalog_index("Склад")
 	var house := _catalog.get_data(house_i)
-	_check(house_i >= 0 and farm_i >= 0 and wh_i >= 0, "house, farm and warehouse are in the catalog")
-	_check(house.cost.get(W, 0) == 30 and house.build_time > 0.0, "costs and build times come from data")
+	_check(house_i >= 0 and barracks_i >= 0 and wh_i >= 0, "house, barracks and warehouse are in the catalog")
+	_check(house.cost.get(W, 0) == 50 and house.cost.get(G, 0) == 50 and house.build_time > 0.0, "costs and build times come from data")
+	_ledger.try_spend({G: _ledger.get_amount(G), W: _ledger.get_amount(W)})
 	await _wait(0.4)
-	_check(_hud.get_build_button(house_i).disabled, "build button disabled without resources (start wood 0)")
+	_check(_hud.get_build_button(house_i).disabled, "build button disabled without resources (empty storage)")
 	_check(_hud.get_build_button(house_i).tooltip_text.contains("Не хватает"), "disabled button explains why")
 	_placer.begin(house_i)
 	_check(not _placer.is_active(), "cannot enter placement without resources")
 
-	_ledger.add(W, 200)
-	_ledger.add(S, 50)
+	_ledger.add(W, 300)
+	_ledger.add(G, 400)
 	await _wait(0.4)
 	_check(not _hud.get_build_button(house_i).disabled, "button enabled once affordable")
 
@@ -199,7 +198,7 @@ func _run() -> void:
 			break
 	_check(_world.get_placement_error(house, spot) == "Место занято зданием", "occupied cells reject a second building")
 	var housing := _population.get_capacity()
-	_check(housing == 14, "unfinished house adds no housing yet")
+	_check(housing == 18, "unfinished house adds no housing yet")
 	_check(builder.phase == Worker.Phase.TO_BUILD, "selected worker is sent to build")
 
 	# --- Construction takes time -------------------------------------------------
@@ -214,33 +213,31 @@ func _run() -> void:
 	_check(builder.phase == Worker.Phase.IDLE, "builder is free after completion")
 
 	# --- Two builders are faster ------------------------------------------------
-	var farm_data := _catalog.get_data(farm_i)
+	var farm_data := _catalog.get_data(barracks_i)
 	var farm_spot := _find_free_spot(farm_data, center + Vector2i(-2, 7))
-	var farm_site := _world.start_construction(_catalog.get_scene(farm_i), farm_data, farm_spot, _ledger)
-	_check(farm_site != null, "farm site placed via API")
+	var farm_site := _world.start_construction(_catalog.get_scene(barracks_i), farm_data, farm_spot, _ledger)
+	_check(farm_site != null, "barracks site placed via API")
 	var b1 := _workers()[1]
 	var b2 := _workers()[2]
 	b1.command_build(farm_site)
 	b2.command_build(farm_site)
 	await _wait_until(func() -> bool: return farm_site.get_builder_count() == 2, 40.0)
 	_check(farm_site.get_builder_count() == 2, "two builders work on one site")
-	_check(not (farm_site as Farm).try_reserve(b1), "an unfinished farm cannot be worked")
+	_check(not farm_site.accepts(W) and farm_site.get_train_error(load("res://scenes/units/swordsman.tscn")) != "", "an unfinished barracks cannot train")
 	var t0 := Time.get_ticks_msec()
 	await _wait_until(func() -> bool: return farm_site.is_constructed, farm_data.build_time)
 	var game_seconds := (Time.get_ticks_msec() - t0) / 1000.0 * TIME_SCALE
 	_check(farm_site.is_constructed and game_seconds < farm_data.build_time * 0.8,
 		"two builders finish faster (%.1f s for %.0f worker-s)" % [game_seconds, farm_data.build_time])
-	_check((farm_site as Farm).try_reserve(b1), "finished farm can be worked")
-	(farm_site as Farm).release(b1)
+	_check(farm_site.get_train_error(load("res://scenes/units/swordsman.tscn")) == "", "finished barracks can train")
 
 	# --- Cancel: full refund, world restored ------------------------------------
 	var wh := _catalog.get_data(wh_i)
 	var wh_spot := _find_free_spot(wh, center + Vector2i(5, -3))
 	var before_wh := _snapshot()
-	var cap_before := _ledger.get_capacity(W)
 	var wh_site := _world.start_construction(_catalog.get_scene(wh_i), wh, wh_spot, _ledger)
-	_check(wh_site != null and _cost_ok(before_wh, wh.cost), "warehouse site spends wood and stone")
-	_check(_ledger.get_capacity(W) == cap_before, "unfinished warehouse adds no storage")
+	_check(wh_site != null and _cost_ok(before_wh, wh.cost), "warehouse site spends gold and wood")
+	_check(not wh_site.accepts(W), "an unfinished warehouse takes no wood")
 	b1.command_build(wh_site)
 	await _wait_until(func() -> bool: return b1.phase == Worker.Phase.BUILDING, 30.0)
 	await _wait(2.0)
@@ -262,7 +259,7 @@ func _run() -> void:
 	_check(_world.can_place(wh, wh_spot), "the same spot can be built again")
 
 	# --- Unaffordable via API ---------------------------------------------------
-	_ledger.try_spend({W: _ledger.get_amount(W)})
+	_ledger.try_spend({W: _ledger.get_amount(W), G: _ledger.get_amount(G)})
 	var before_poor := _snapshot()
 	var none := _world.start_construction(_catalog.get_scene(house_i), house, _find_free_spot(house, center + Vector2i(6, 6)), _ledger)
 	_check(none == null and _world.last_error.begins_with("Не хватает") and _snapshot() == before_poor,
@@ -274,6 +271,7 @@ func _run() -> void:
 	walker.command_move(_world.cell_to_world(far))
 	await process_frame
 	_ledger.add(W, 100)
+	_ledger.add(G, 100)
 	var mid := walker._path[mini(4, walker._path.size() - 1)]
 	var mid_cell := _world.world_to_cell(mid)
 	var blocker := _world.start_construction(_catalog.get_scene(house_i), house, mid_cell, _ledger)
@@ -283,7 +281,7 @@ func _run() -> void:
 	else:
 		print("  SKIP  re-plan check (%s)" % _world.last_error)
 
-	_check(_ledger.get_amount(W) >= 0 and _ledger.get_amount(S) >= 0, "no resource went negative")
+	_check(_ledger.get_amount(W) >= 0 and _ledger.get_amount(G) >= 0, "no resource went negative")
 	_finish()
 
 

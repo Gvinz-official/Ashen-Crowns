@@ -7,9 +7,7 @@ const ACADEMY_SCENE := preload("res://scenes/buildings/academy.tscn")
 const BARRACKS_SCENE := preload("res://scenes/buildings/barracks.tscn")
 const T := "res://data/progression/techs/%s.tres"
 const W := ResourceType.Type.WOOD
-const S := ResourceType.Type.STONE
-const I := ResourceType.Type.IRON
-const F := ResourceType.Type.FOOD
+const G := ResourceType.Type.GOLD
 
 var _failures: int = 0
 var _main: Node
@@ -80,12 +78,11 @@ func _run() -> void:
 	_selection = _main.get_node("SelectionController")
 	_hud = _main.get_node("HUD")
 	_progression = _main.progression
-	_main.get_node("PopulationManager").settings.food_per_person_per_minute = 0.0
 	_hud._toast.visibility_changed.connect(func() -> void: _messages.append(_hud._toast.text))
 	_hud._toast.draw.connect(func() -> void: _messages.append(_hud._toast.text))
 	Engine.time_scale = TIME_SCALE
-	for k in [W, S, I, F]:
-		_ledger.add(k, 600)
+	for k in [W, G]:
+		_ledger.add(k, 3000)
 
 	# --- Start of the game ----------------------------------------------------------
 	_check(_progression.era == 1 and _hud.get_era_text().begins_with("Поселенцы"), "the game starts in the Settlers era")
@@ -104,13 +101,15 @@ func _run() -> void:
 	_check(_hud.is_production_visible() and not _hud.get_research_techs().is_empty(), "selecting the Academy shows the research panel")
 
 	# --- Rules: era, prerequisites, one at a time, cancel --------------------------------------
-	_check(academy.get_research_error(_tech("granaries")).begins_with("Нужна эпоха"), "era-2 techs are locked in era 1")
+	_check(academy.get_research_error(_tech("builders")).begins_with("Нужна эпоха"), "era-2 techs are locked in era 1")
 	_check(academy.get_research_error(_tech("carts")) != "", "a tech needs its prerequisites (carts need axes)")
 	_check(hall.get_research_error(_tech("era_renaissance")).contains("0 из 2"), "an era needs 2 technologies of the current era")
 	var wood0 := _ledger.get_amount(W)
-	_check(academy.start_research(_tech("axes")) == "" and _ledger.get_amount(W) == wood0 - 60, "research is paid when it starts")
-	_check(academy.get_research_error(_tech("picks")).begins_with("Уже идёт"), "one research at a time per Academy")
-	_check(academy.cancel_research() and _ledger.get_amount(W) == wood0, "cancel refunds the full cost")
+	var gold0 := _ledger.get_amount(G)
+	_check(academy.start_research(_tech("axes")) == "" and _ledger.get_amount(W) == wood0 - 50 and _ledger.get_amount(G) == gold0 - 100,
+		"research is paid when it starts (100 gold, 50 wood)")
+	_check(academy.get_research_error(_tech("lanterns")).begins_with("Уже идёт"), "one research at a time per Academy")
+	_check(academy.cancel_research() and _ledger.get_amount(W) == wood0 and _ledger.get_amount(G) == gold0, "cancel refunds the full cost")
 
 	# --- Axes: workers chop faster --------------------------------------------------------------
 	var worker: Worker = null
@@ -132,12 +131,17 @@ func _run() -> void:
 	_check(is_equal_approx(worker._gather_interval, slow / 1.25), "chopping is 25%% faster (%.2f s -> %.2f s)" % [slow, worker._gather_interval])
 
 	# --- Era 2 ---------------------------------------------------------------------------------
-	_check(await _research(academy, "crop_rotation"), "Севооборот researched")
+	# --- Lanterns: miners work faster --------------------------------------------------------
+	var miner: Worker = get_nodes_in_group(&"workers")[0]
+	var mine: GoldMine = _world.find_gold_mines_near(hall.center_cell, 12)[0]
+	_check(await _research(academy, "lanterns"), "Шахтёрские фонари researched")
+	miner.command_gather(mine)
+	await _wait_until(func() -> bool: return mine.occupant == miner, 30.0)
+	_check(is_equal_approx(miner._gather_interval, mine.mine_time / 1.25), "a trip inside the mine is 25%% shorter (%.2f s)" % miner._gather_interval)
 	_check(await _research(hall, "era_renaissance"), "the Town Hall advances to the Renaissance")
 	_check(_progression.era == 2 and _hud.get_era_text().begins_with("Возрождение"), "era 2: the HUD shows «Возрождение»")
-	var cap0 := _ledger.get_capacity(W)
-	_check(await _research(academy, "granaries"), "Большие склады researched")
-	_check(_ledger.get_capacity(W) == roundi(cap0 * 1.5), "storage +50%% (%d -> %d)" % [cap0, _ledger.get_capacity(W)])
+	_check(await _research(academy, "builders"), "Опытные строители researched")
+	_check(is_equal_approx(_world.bonus(0, "build_speed"), 0.3), "workers build 30%% faster")
 	_check(await _research(academy, "carts"), "Тачки researched (needs axes)")
 	_check(worker.get_carry_capacity() == worker.data.carry_capacity + 5, "workers carry 5 more (%d)" % worker.get_carry_capacity())
 	var sword: Soldier = null
@@ -159,6 +163,8 @@ func _run() -> void:
 	_check(await _research(academy, "chainmail"), "Кольчужные доспехи researched")
 	_check(sword.get_attack_damage() == sword.data.attack_damage + 4 and sword.get_armor() == sword.data.armor + 2,
 		"swordsmen deal +4 damage and have +2 armour")
+	_check(await _research(academy, "veterans"), "Боевая выучка researched (needs tempered blades)")
+	_check(sword.get_attack_damage() == sword.data.attack_damage + 7, "veterans: +3 more damage (%d)" % sword.get_attack_damage())
 	# A bandit hit (8) against upgraded armour (2 + 2) takes 4.
 	var bandit_damage: int = (load("res://data/units/bandit.tres") as UnitData).attack_damage
 	var dealt := sword.take_damage(bandit_damage)

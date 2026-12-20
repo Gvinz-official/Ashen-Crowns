@@ -12,10 +12,12 @@ extends Resource
 @export var starting_soldiers: int = 2
 ## Radius (cells) of the clearing made around the starting Town Hall.
 @export var base_clearing_radius: int = 6
+## Gold in the mine placed next to the starting Town Hall.
+@export var home_mine_gold: int = 9000
 
 @export_group("Economy")
 @export var target_workers: int = 8
-## Relative share of gatherers per resource (food needs a farm).
+## Relative share of gatherers per resource (gold, wood).
 @export var gather_weights: Dictionary[ResourceType.Type, int] = {}
 ## How far (cells) from the Town Hall workers look for resources.
 @export var gather_radius: int = 26

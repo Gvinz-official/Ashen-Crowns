@@ -9,6 +9,8 @@ extends Resource
 @export var cost: Dictionary[ResourceType.Type, int] = {}
 ## Seconds to train in a building.
 @export var train_time: float = 12.0
+## Food (army limit) the unit occupies while alive.
+@export var food_cost: int = 1
 
 @export_group("Movement and work")
 ## Movement speed in world pixels per second.

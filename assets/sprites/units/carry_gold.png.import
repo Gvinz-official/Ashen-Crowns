@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://leync3tahx02"
-path="res://.godot/imported/iron_deposit.png-b04531e34c7965f2b782b05790d048a0.ctex"
+uid="uid://s3ynce0prisk"
+path="res://.godot/imported/carry_gold.png-ee097a8d8e7002dbd9d2d552b32fb10e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/sprites/environment/iron_deposit.png"
-dest_files=["res://.godot/imported/iron_deposit.png-b04531e34c7965f2b782b05790d048a0.ctex"]
+source_file="res://assets/sprites/units/carry_gold.png"
+dest_files=["res://.godot/imported/carry_gold.png-ee097a8d8e7002dbd9d2d552b32fb10e.ctex"]
 
 [params]
 

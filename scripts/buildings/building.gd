@@ -1,7 +1,7 @@
 class_name Building
 extends Node2D
 ## A placed building occupying a footprint of cells: storage (drop-off),
-## housing, or a base for producers (see Farm).
+## food (army limit), training and research.
 ##
 ## A building starts either finished (starting settlement) or as a
 ## construction site that workers raise with labour (build_time is in
@@ -110,7 +110,13 @@ func accepts(type: ResourceType.Type) -> bool:
 func deposit(type: ResourceType.Type, amount: int) -> int:
 	if amount <= 0 or not accepts(type) or _ledger == null:
 		return 0
-	return _ledger.add(type, amount)
+	var stored := amount
+	if type == ResourceType.Type.GOLD and _world:
+		# Upkeep: a large army keeps part of every gold delivery.
+		stored = roundi(amount * _world.get_upkeep_factor(team))
+	if stored > 0:
+		_ledger.add(type, stored)
+	return amount
 
 
 func set_selected(selected: bool) -> void:
@@ -123,15 +129,15 @@ func get_status_text() -> String:
 	if not is_constructed:
 		return "Строится: %d%% · строителей: %d" % [roundi(get_build_ratio() * 100.0), get_builder_count()]
 	var parts: PackedStringArray = []
-	if data.storage_capacity > 0:
-		parts.append("Хранилище: +%d каждого ресурса" % data.storage_capacity)
+	if not data.accepted_resources.is_empty():
+		parts.append("Принимает: %s" % ", ".join(data.accepted_resources.map(func(t: int) -> String: return ResourceType.DISPLAY_NAMES[t].to_lower())))
 	if data.population_capacity > 0:
-		parts.append("Жильё: +%d мест" % data.population_capacity)
+		parts.append("Еда: +%d" % data.population_capacity)
 	if research != null:
 		parts.insert(0, "Исследование: %s %d%%" % [research.display_name, roundi(get_research_ratio() * 100.0)])
 	if not queue.is_empty():
 		var unit := unit_data_of(queue[0])
-		parts.insert(0, ("Ждёт свободного жилья: %s" if waiting_for_housing else "Обучение: %s %d%%")
+		parts.insert(0, ("Ждёт еды (постройте дом): %s" if waiting_for_housing else "Обучение: %s %d%%")
 			% ([unit.display_name] if waiting_for_housing else [unit.display_name, roundi(get_train_ratio() * 100.0)]))
 	return " · ".join(parts)
 
@@ -230,9 +236,9 @@ func get_train_error(scene: PackedScene) -> String:
 		return "Здесь этого не обучить"
 	if queue.size() >= MAX_QUEUE:
 		return "Очередь заполнена (%d)" % MAX_QUEUE
-	var population := Unit.count_team(get_tree(), team)
-	if population + _queued_population() >= _world.get_population_capacity(team):
-		return "Нет свободного жилья — постройте дом"
+	var need := unit_data_of(scene).food_cost
+	if _world.get_food_used(team) + _queued_food() + need > _world.get_population_capacity(team):
+		return "Не хватает еды — постройте дом"
 	var cost := unit_data_of(scene).cost
 	if not _ledger.can_afford(cost):
 		return "Не хватает: %s" % _ledger.describe_shortfall(cost)
@@ -269,8 +275,12 @@ func set_rally_point(world_pos: Vector2) -> void:
 	has_rally_point = true
 
 
-func _queued_population() -> int:
-	return queue.size()
+## Food already promised to units waiting in this building's queue.
+func _queued_food() -> int:
+	var total := 0
+	for scene in queue:
+		total += unit_data_of(scene).food_cost
+	return total
 
 
 func _process(delta: float) -> void:
@@ -283,8 +293,7 @@ func _process(delta: float) -> void:
 		return
 	# Finished: step out only if there is housing (queued earlier, a house
 	# may have been lost or units recruited elsewhere since).
-	var population := Unit.count_team(get_tree(), team)
-	if population >= _world.get_population_capacity(team):
+	if _world.get_food_used(team) + unit_data.food_cost > _world.get_population_capacity(team):
 		if not waiting_for_housing:
 			waiting_for_housing = true
 			queue_changed.emit(self)

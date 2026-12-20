@@ -29,15 +29,14 @@ const INFO_REFRESH_INTERVAL := 0.25
 const TOAST_SECONDS := 2.5
 ## Resources shown in the top bar, in order.
 const SHOWN_RESOURCES: Array[ResourceType.Type] = [
-	ResourceType.Type.WOOD, ResourceType.Type.STONE, ResourceType.Type.IRON, ResourceType.Type.FOOD,
+	ResourceType.Type.GOLD, ResourceType.Type.WOOD,
 ]
 const ICONS := {
+	ResourceType.Type.GOLD: preload("res://assets/ui/icon_gold.png"),
 	ResourceType.Type.WOOD: preload("res://assets/ui/icon_wood.png"),
-	ResourceType.Type.STONE: preload("res://assets/ui/icon_stone.png"),
-	ResourceType.Type.IRON: preload("res://assets/ui/icon_iron.png"),
-	ResourceType.Type.FOOD: preload("res://assets/ui/icon_food.png"),
 }
-const POPULATION_ICON := preload("res://assets/ui/icon_population.png")
+const FOOD_ICON := preload("res://assets/ui/icon_food.png")
+const UPKEEP_COLORS := [Color(0.55, 0.85, 0.45), Color(0.95, 0.8, 0.35), Color(0.95, 0.42, 0.32)]
 const TEXT_COLOR := Color(0.95, 0.9, 0.78)
 const DIM_COLOR := Color(0.62, 0.56, 0.46)
 const WARN_COLOR := Color(0.95, 0.42, 0.32)
@@ -51,6 +50,7 @@ var _amount_labels: Dictionary = {}    # type -> Label
 var _capacity_labels: Dictionary = {}  # type -> Label
 var _boxes: Dictionary = {}            # type -> PanelContainer
 var _population_label: Label
+var _upkeep_label: Label
 var _population_manager: PopulationManager
 var _ledger: ResourceLedger
 var _catalog: BuildingCatalog
@@ -100,11 +100,16 @@ func _ready() -> void:
 	for type in SHOWN_RESOURCES:
 		var box := _make_box(ICONS[type], ResourceType.DISPLAY_NAMES[type])
 		_amount_labels[type] = box.get_meta(&"amount")
-		_capacity_labels[type] = box.get_meta(&"capacity")
+		(box.get_meta(&"capacity") as Label).queue_free()   # storage is unlimited
 		_boxes[type] = box
-	var pop_box := _make_box(POPULATION_ICON, "Население / жильё")
-	_population_label = pop_box.get_meta(&"amount")
-	(pop_box.get_meta(&"capacity") as Label).queue_free()
+	var food_box := _make_box(FOOD_ICON, "Еда: занято / доступно (дома дают еду, юниты её занимают)")
+	_population_label = food_box.get_meta(&"amount")
+	(food_box.get_meta(&"capacity") as Label).queue_free()
+	_upkeep_label = Label.new()
+	_upkeep_label.tooltip_text = "Содержание армии: чем больше занято еды, тем меньше золота за заход в шахту"
+	_upkeep_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_resource_bar.add_child(_upkeep_label)
+	set_upkeep(PopulationManager.Upkeep.NONE)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var bar_bg := StyleBoxFlat.new()
 	bar_bg.bg_color = Color(0.075, 0.055, 0.04)
@@ -246,9 +251,9 @@ func set_resource_amount(type: ResourceType.Type, amount: int) -> void:
 		(_amount_labels[type] as Label).text = str(amount)
 
 
-func set_resource_capacity(type: ResourceType.Type, capacity: int) -> void:
-	if _capacity_labels.has(type):
-		(_capacity_labels[type] as Label).text = "/%d" % capacity
+## Storage is unlimited; kept so a capped scenario could show it later.
+func set_resource_capacity(_type: ResourceType.Type, _capacity: int) -> void:
+	pass
 
 
 ## Displayed amount (without capacity), used by tests.
@@ -264,9 +269,13 @@ func set_population(population: int, capacity: int) -> void:
 	_population_label.text = "%d/%d" % [population, capacity]
 
 
-func set_starving(starving: bool) -> void:
-	var label: Label = _amount_labels[ResourceType.Type.FOOD]
-	label.add_theme_color_override(&"font_color", WARN_COLOR if starving else TEXT_COLOR)
+func set_upkeep(level: PopulationManager.Upkeep) -> void:
+	_upkeep_label.text = "Содержание: %s" % PopulationManager.UPKEEP_NAMES[level]
+	_upkeep_label.add_theme_color_override(&"font_color", UPKEEP_COLORS[level])
+
+
+func get_upkeep_text() -> String:
+	return _upkeep_label.text
 
 
 func show_selection(selection: Array[Node2D]) -> void:
@@ -494,10 +503,6 @@ func _process(delta: float) -> void:
 
 func _refresh_info() -> void:
 	var growth := ""
-	if _population_manager and _population_manager.settings.auto_growth:
-		var reason := _population_manager.get_growth_block_reason()
-		growth = ("Рост: %s" % reason) if reason != "" else ("Рост населения: %d%%" % roundi(_population_manager.growth_progress * 100.0))
-		growth += "   ·   "
 	var region := ""
 	if _world and _camera:
 		var r := _world.get_region_at(_camera.global_position)

@@ -6,8 +6,8 @@
 script = ExtResource("1_data")
 display_name = "Дом"
 footprint = Vector2i(2, 2)
-population_capacity = 4
-description = "Жильё для 4 жителей."
+population_capacity = 6
+description = "+6 еды: лимит рабочих и войск."
 buildable = true
-cost = Dictionary[int, int]({0: 30})
+cost = Dictionary[int, int]({4: 50, 0: 50})
 build_time = 20.0

@@ -17,6 +17,8 @@ var regions: PackedByteArray
 var props: Array[Dictionary] = []
 ## Each POI: { "id": StringName, "cell": Vector2i }
 var pois: Array[Dictionary] = []
+## Each gold mine: { "cell": Vector2i (centre of 3x3), "amount": int }
+var gold_mines: Array[Dictionary] = []
 
 
 func _init(map_size: Vector2i) -> void:
@@ -49,6 +51,10 @@ func set_region(cell: Vector2i, region: int) -> void:
 
 func add_prop(id: StringName, cell: Vector2i, offset: Vector2 = Vector2.ZERO) -> void:
 	props.append({"id": id, "cell": cell, "offset": offset})
+
+
+func add_gold_mine(cell: Vector2i, amount: int) -> void:
+	gold_mines.append({"cell": cell, "amount": amount})
 
 
 func add_poi(id: StringName, cell: Vector2i) -> void:

@@ -4,7 +4,7 @@ extends RefCounted
 ## starting clearing in the centre, surrounded by four regions of Asterion
 ## (GDD section 4) laid out by compass direction on screen:
 ##   north (top)    Ashen Lands      ash, dead trees, ancient ruins
-##   east (right)   Iron Mountains   rocky ground, boulder ridges, iron, old mine
+##   east (right)   Iron Mountains   rocky ground, boulder ridges, rich gold mine
 ##   south (bottom) Golden Plains    fertile plains, sparse trees, a village
 ##   west (left)    Western Coast    sea, sandy shore
 ## Dirt roads lead from the centre into every region and ford the stream,
@@ -73,6 +73,7 @@ func generate() -> MapData:
 		_carve_path(data, Vector2i(_center), _poi_cell(region))
 	_add_banks(data)
 	_place_pois(data)
+	_place_gold_mines(data)
 	_scatter_props(data)
 	return data
 
@@ -261,6 +262,31 @@ func _place_pois(data: MapData) -> void:
 					data.set_terrain(n, T.SAND)
 
 
+## Expansion gold mines, one per outer region near its point of interest
+## (guarded by neutral monsters in a later stage). Richer in the mountains.
+## Their cells are kept clear like roads.
+const EXPANSION_MINES := {
+	R.ASHEN_LANDS: [Vector2i(5, -2), 9000],
+	R.IRON_MOUNTAINS: [Vector2i(-4, 4), 14000],
+	R.GOLDEN_PLAINS: [Vector2i(-6, -3), 9000],
+	R.WESTERN_COAST: [Vector2i(-3, 4), 9000],
+}
+
+
+func _place_gold_mines(data: MapData) -> void:
+	for region: int in EXPANSION_MINES:
+		var entry: Array = EXPANSION_MINES[region]
+		var cell: Vector2i = _poi_cell(region) + entry[0]
+		cell = Vector2i(clampi(cell.x, 2, map_size.x - 3), clampi(cell.y, 2, map_size.y - 3))
+		for dy in range(-2, 3):
+			for dx in range(-2, 3):
+				var c := cell + Vector2i(dx, dy)
+				if data.get_terrain(c) == T.WATER:
+					data.set_terrain(c, T.SAND)
+				_road_cells[c] = true   # no props on or right around the mine
+		data.add_gold_mine(cell, entry[1])
+
+
 func _near_poi(data: MapData, cell: Vector2i, radius: int) -> bool:
 	for poi in data.pois:
 		var c: Vector2i = poi.cell
@@ -331,14 +357,14 @@ func _greenwood_prop(data: MapData, cell: Vector2i, terrain: int, offset: Vector
 				data.add_prop(&"rock_small", cell, offset)
 
 
-## Boulder ridges with passes between them, iron deposits and a few pines.
+## Boulder ridges with passes between them, rock piles and a few pines.
 func _mountain_prop(data: MapData, cell: Vector2i, offset: Vector2, roll: float) -> void:
 	var ridge := _forest_noise.get_noise_2d(cell.x * 1.4 + 500.0, cell.y * 1.4)
 	var ore := _detail_noise.get_noise_2d(cell.x * 0.9 + 300.0, cell.y * 0.9)
 	if ridge > 0.22 and roll < 0.75:
 		data.add_prop(&"rock_large", cell, offset * 0.4)
-	elif ore > 0.3 and roll < 0.3:
-		data.add_prop(&"iron_deposit", cell, offset * 0.3)
+	elif ore > 0.3 and roll < 0.2:
+		data.add_prop(&"rock_small", cell, offset * 0.3)
 	elif roll < 0.05:
 		data.add_prop(&"tree_pine_a", cell, offset)
 	elif roll < 0.09:

@@ -6,8 +6,8 @@
 [node name="AbandonedMine" type="Node2D"]
 script = ExtResource("1_script")
 display_name = "Заброшенная шахта"
-description = "Старая выработка Каменного союза. Вокруг — богатые залежи железа."
-reward = Dictionary[int, int]({2: 30})
+description = "Старая выработка Каменного союза. Рядом — богатая золотая жила."
+reward = Dictionary[int, int]({4: 100})
 blocked_cells = Array[Vector2i]([Vector2i(0, 0)])
 
 [node name="Sprite" type="Sprite2D" parent="."]

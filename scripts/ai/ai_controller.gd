@@ -5,7 +5,7 @@ extends Node
 ## that cost resources and labour, units that need housing.
 ##
 ## Thinks every profile.tick_interval seconds (never every frame):
-##   economy      idle workers -> build sites, then gathering by weights
+##   economy      idle workers -> build sites, then gold mine / wood by weights
 ##   construction next entry of the build order near the Town Hall
 ##   training     workers up to target, swordsmen up to max_army
 ##   defence      enemy units near the Town Hall -> whole army responds
@@ -55,7 +55,7 @@ func setup(world: WorldMap, ai_profile: AIProfile, hall_cell: Vector2i, target: 
 	add_child(ledger)
 	world.clear_props_around(hall_cell, profile.base_clearing_radius)
 	hall = world.place_building(TOWN_HALL_SCENE, hall_cell, ledger, true, profile.team)
-	_update_capacity()
+	_place_home_mine()
 	for type: int in profile.starting_resources:
 		ledger.add(type, profile.starting_resources[type])
 	for i in profile.starting_workers:
@@ -63,6 +63,17 @@ func setup(world: WorldMap, ai_profile: AIProfile, hall_cell: Vector2i, target: 
 	for i in profile.starting_soldiers:
 		world.spawn_unit(SWORDSMAN_SCENE, world.free_cell_near(hall), profile.team)
 	next_attack_time = profile.first_attack_time
+
+
+## A gold mine a few cells from the Town Hall, like the player's.
+func _place_home_mine() -> void:
+	for r in range(5, 9):
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var c := hall.center_cell + Vector2i(dx, dy)
+				if maxi(absi(dx), absi(dy)) == r and _world.can_place_gold_mine(c):
+					_world.place_gold_mine(c, profile.home_mine_gold)
+					return
 
 
 func _process(delta: float) -> void:
@@ -83,7 +94,6 @@ var decisions: int = 0
 ## One decision pass (public so tests can force it).
 func think() -> void:
 	decisions += 1
-	_update_capacity()
 	_manage_construction()
 	_manage_workers()
 	_manage_training()
@@ -107,11 +117,6 @@ func get_buildings() -> Array[Building]:
 		if b.team == profile.team:
 			result.append(b)
 	return result
-
-
-func _update_capacity() -> void:
-	for type: int in ResourceType.Type.values():
-		ledger.set_capacity(type, _world.get_storage_capacity(type, profile.team))
 
 
 # --- Construction ------------------------------------------------------------------
@@ -204,8 +209,6 @@ func _most_needed_resource(workers: Array) -> ResourceType.Type:
 	var best := ResourceType.Type.WOOD
 	var best_score := INF
 	for type: int in profile.gather_weights:
-		if type == ResourceType.Type.FOOD and _own_farm() == null:
-			continue
 		if ledger.get_free_space(type) < FULL_STORAGE_MARGIN:
 			continue   # nowhere to put it: send workers elsewhere
 		var score := float(counts.get(type, 0)) / float(profile.gather_weights[type])
@@ -216,22 +219,15 @@ func _most_needed_resource(workers: Array) -> ResourceType.Type:
 
 
 func _find_source(type: ResourceType.Type) -> Node2D:
-	if type == ResourceType.Type.FOOD:
-		var farm := _own_farm()
-		return farm if farm != null and farm.get_worker_count() < farm.data.max_workers else null
+	if type == ResourceType.Type.GOLD:
+		var mines := _world.find_gold_mines_near(hall.center_cell, profile.gather_radius)
+		return mines[0] if not mines.is_empty() else null
 	# Nearest reachable node; path checks are bounded per decision.
 	var from := _world.free_cell_near(hall)
 	var found := _world.find_resources_near(type, hall.center_cell, profile.gather_radius)
 	for i in mini(found.size(), MAX_SOURCE_CHECKS):
 		if not found[i].find_work_path(_world.nav, from).is_empty():
 			return found[i]
-	return null
-
-
-func _own_farm() -> Farm:
-	for b in get_buildings():
-		if b is Farm and b.is_constructed:
-			return b
 	return null
 
 

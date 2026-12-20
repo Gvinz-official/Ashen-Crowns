@@ -7,8 +7,7 @@
 script = ExtResource("1_data")
 display_name = "Ратуша"
 footprint = Vector2i(3, 3)
-accepted_resources = Array[int]([0, 1, 2, 3, 4, 5])
-storage_capacity = 200
-population_capacity = 6
-description = "Центр поселения: хранилище и жильё."
+accepted_resources = Array[int]([0, 4])
+population_capacity = 12
+description = "Центр поселения: принимает золото и дерево, обучает рабочих, даёт 12 еды."
 trains = Array[PackedScene]([ExtResource("2_worker")])

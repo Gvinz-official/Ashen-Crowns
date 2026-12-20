@@ -8,9 +8,9 @@
 script = ExtResource("1_script")
 display_name = "Закалённые клинки"
 description = "Урон мечников +4."
-era = 3
-cost = Dictionary[int, int]({2: 80, 1: 40})
-research_time = 45.0
+era = 2
+cost = Dictionary[int, int]({4: 200, 0: 80})
+research_time = 40.0
 research_building = ExtResource("2_building")
 prerequisites = Array[Resource]([ExtResource("3_pre")])
 effects = Dictionary[String, float]({"swordsman_damage": 4.0})

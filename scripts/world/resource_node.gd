@@ -41,7 +41,7 @@ func harvest(requested: int) -> int:
 	return taken
 
 
-# --- Gather-source interface (shared with Farm) --------------------------
+# --- Gather-source interface (shared with GoldMine) ----------------------
 
 func get_gather_interval(worker_default: float) -> float:
 	return worker_default

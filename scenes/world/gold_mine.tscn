@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/gold_mine.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/environment/gold_mine.png" id="2_tex"]
+[ext_resource type="Texture2D" path="res://assets/sprites/environment/gold_mine_depleted.png" id="3_depleted"]
+
+[node name="GoldMine" type="Node2D"]
+script = ExtResource("1_script")
+depleted_texture = ExtResource("3_depleted")
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture = ExtResource("2_tex")
+centered = false
+offset = Vector2(-84, -78)

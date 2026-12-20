@@ -118,7 +118,7 @@ func update_now() -> void:
 	for node in get_tree().get_nodes_in_group(&"units"):
 		var unit := node as Unit
 		if unit.team != Unit.PLAYER_TEAM:
-			unit.visible = is_visible_cell(_world.world_to_cell(unit.global_position))
+			unit.visible = not unit.hidden_inside and is_visible_cell(_world.world_to_cell(unit.global_position))
 	for b in _world.get_buildings():
 		if b.team != Unit.PLAYER_TEAM:
 			b.visible = is_explored(b.center_cell)

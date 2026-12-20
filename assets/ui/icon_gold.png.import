@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://b5a0sq4egsp2m"
-path="res://.godot/imported/icon_population.png-5bf8510af60c4290b9d94977723f9c48.ctex"
+uid="uid://beq2y3gxuj5od"
+path="res://.godot/imported/icon_gold.png-94b7e13741d46bb0976a04e83d305447.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/icon_population.png"
-dest_files=["res://.godot/imported/icon_population.png-5bf8510af60c4290b9d94977723f9c48.ctex"]
+source_file="res://assets/ui/icon_gold.png"
+dest_files=["res://.godot/imported/icon_gold.png-94b7e13741d46bb0976a04e83d305447.ctex"]
 
 [params]
 

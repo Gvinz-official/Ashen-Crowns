@@ -78,8 +78,6 @@ func _run() -> void:
 	_camera = _main.get_node("Camera")
 	_hud = _main.get_node("HUD")
 	_population = _main.get_node("PopulationManager")
-	_population.settings.food_per_person_per_minute = 0.0
-	_population.settings.growth_interval = 1.0e9
 	Engine.time_scale = TIME_SCALE
 	var data := _world.map_data
 
@@ -160,8 +158,7 @@ func _run() -> void:
 
 	# --- POI discovery: scout to the ruins --------------------------------------------
 	var ruins := _poi("Древние руины")
-	var stone_before := _ledger.get_amount(ResourceType.Type.STONE)
-	var aether_before := _ledger.get_amount(ResourceType.Type.AETHER)
+	var gold_before := _ledger.get_amount(ResourceType.Type.GOLD)
 	var scout := soldiers.filter(func(s) -> bool: return is_instance_valid(s) and not s.is_dead)[0] as Soldier
 	_selection.select_units([scout])
 	# RMB on the minimap orders a move there.
@@ -174,9 +171,8 @@ func _run() -> void:
 	_check(scout.is_moving(), "RMB on the minimap sends the selected unit there")
 	var found := await _wait_until(func() -> bool: return ruins.is_discovered, 120.0)
 	_check(found, "walking to the ruins discovers them")
-	_check(_ledger.get_amount(ResourceType.Type.STONE) == stone_before + 40 and
-		_ledger.get_amount(ResourceType.Type.AETHER) == aether_before + 5, "the ruins grant their reward (40 stone, 5 aether)")
-	_check(ruins.discover(_ledger) == "" and _ledger.get_amount(ResourceType.Type.STONE) == stone_before + 40,
+	_check(_ledger.get_amount(ResourceType.Type.GOLD) == gold_before + 150, "the ruins grant their reward (150 gold)")
+	_check(ruins.discover(_ledger) == "" and _ledger.get_amount(ResourceType.Type.GOLD) == gold_before + 150,
 		"a reward is granted only once")
 	var ruins_cell := ruins.cell
 	_check(fog.get_state(ruins_cell) == FogOfWar.State.VISIBLE, "cells around the scout are visible")
@@ -186,59 +182,22 @@ func _run() -> void:
 	_check(fog.get_state(ruins_cell) == FogOfWar.State.EXPLORED, "after leaving, the area stays explored (dimmed)")
 	_check(not _is_unknown(minimap.get_terrain_color(ruins_cell)), "the minimap remembers explored land")
 
-	# --- Iron: mined in the mountains, shown in the HUD ---------------------------------
-	var mine := _poi("Заброшенная шахта")
-	var workers := _units(0, Worker)
-	var miner := workers[0] as Worker
-	var deposits := _world.find_resources_near(ResourceType.Type.IRON, mine.cell, 12)
-	_check(not deposits.is_empty() and data.get_region(deposits[0].cell) == R.IRON_MOUNTAINS,
-		"iron deposits lie in the Iron Mountains (%d near the mine)" % deposits.size())
-	var reachable: ResourceNode = null
-	for d in deposits:
-		if not d.find_work_path(_world.nav, miner.get_cell()).is_empty():
-			reachable = d
-			break
-	_check(reachable != null, "an iron deposit can be reached")
-	if reachable:
-		# Record every iron income: the delivery (+10) and possibly the
-		# mine's discovery reward (+30) on the way.
-		var gains: Array[int] = []
-		var last := [_ledger.get_amount(ResourceType.Type.IRON)]
-		_ledger.amount_changed.connect(func(type: ResourceType.Type, amount: int) -> void:
-			if type == ResourceType.Type.IRON:
-				gains.append(amount - last[0])
-				last[0] = amount)
-		miner.command_gather(reachable)
-		var iron := await _wait_until(func() -> bool: return gains.has(miner.data.carry_capacity), 300.0)
-		_check(iron, "iron is mined and delivered (+%d), incomes: %s" % [miner.data.carry_capacity, str(gains)])
-		await _wait(0.4)
-		_check(_hud.get_resource_text(ResourceType.Type.IRON) == str(_ledger.get_amount(ResourceType.Type.IRON)), "HUD shows iron")
-		_check(mine.is_discovered, "the miner's trip discovered the abandoned mine")
-
-	# --- Fertile plains: farms work faster -------------------------------------------
-	var catalog: BuildingCatalog = (_main.get_node("BuildPlacer") as BuildPlacer).catalog
-	var farm_i := -1
-	for i in catalog.size():
-		if catalog.get_data(i).display_name == "Ферма":
-			farm_i = i
-	var village := _poi("Деревня Тихий Брод")
-	var spot := Vector2i(-1, -1)
-	for r in range(4, 14):
-		for dx in range(-r, r + 1):
-			var c := village.cell + Vector2i(dx, r)
-			if spot.x < 0 and data.is_inside(c) and data.get_terrain(c) == T.PLAINS and _world.can_place(catalog.get_data(farm_i), c):
-				spot = c
-	_check(spot.x >= 0, "a free plains spot for a farm exists")
-	_ledger.add(ResourceType.Type.WOOD, 100)
-	var plains_farm := _world.start_construction(catalog.get_scene(farm_i), catalog.get_data(farm_i), spot, _ledger) as Farm
-	plains_farm.add_build_progress(1000.0)
-	var home_farm: Farm = null
-	for b in _world.get_buildings():
-		if b is Farm and b != plains_farm:
-			home_farm = b
-	_check(plains_farm.is_on_fertile_soil() and not home_farm.is_on_fertile_soil(), "a farm on the plains stands on fertile soil")
-	_check(plains_farm.get_gather_interval(1.0) < home_farm.get_gather_interval(1.0),
-		"fertile farms produce faster (%.2f s vs %.2f s per food)" % [plains_farm.get_gather_interval(1.0), home_farm.get_gather_interval(1.0)])
+	# --- Expansion gold mines: one in every outer region -------------------------------
+	var regions_with_mines := {}
+	for m in _world.get_gold_mines():
+		regions_with_mines[data.get_region(m.center_cell)] = m
+	for region in [R.ASHEN_LANDS, R.IRON_MOUNTAINS, R.GOLDEN_PLAINS, R.WESTERN_COAST]:
+		_check(regions_with_mines.has(region), "region %d has an expansion gold mine" % region)
+	var mountain_mine: GoldMine = regions_with_mines.get(R.IRON_MOUNTAINS)
+	var abandoned := _poi("Заброшенная шахта")
+	_check(mountain_mine != null and mountain_mine.amount == 14000
+		and Vector2(mountain_mine.center_cell - abandoned.cell).length() < 10,
+		"the rich mountain mine (14000 gold) lies by the abandoned mine")
+	var paths_ok := true
+	for m in _world.get_gold_mines():
+		if m.find_work_path(_world.nav, _world.nav.nearest_walkable(_world.get_center_cell() + Vector2i(0, 3), 4)).is_empty():
+			paths_ok = false
+	_check(paths_ok, "every gold mine can be reached from the base")
 
 	# --- Fog performance --------------------------------------------------------------
 	var t0 := Time.get_ticks_usec()

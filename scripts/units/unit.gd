@@ -52,6 +52,9 @@ var _cell: Vector2i = Vector2i.ZERO
 var _free_tail: bool = false
 var health: int = 1
 var _known_max_health: int = 1
+## True while the unit is inside something (a worker in a gold mine): not drawn,
+## even where the player sees.
+var hidden_inside: bool = false
 var is_dead: bool = false
 var _selected: bool = false
 var _bar: Node2D

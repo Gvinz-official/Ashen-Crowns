@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Procedural PLACEHOLDER pixel art for Milestone 5: iron ore deposit, dead
-tree, ancient ruins, abandoned mine entrance, POI marker icons.
+"""Procedural PLACEHOLDER pixel art for Milestone 5+: dead trees, ancient
+ruins, abandoned mine entrance, gold mines, POI / gold icons, gold sack.
 
 Run from tools/art:  python3 generate_world_art.py
 """
@@ -14,41 +14,6 @@ from generate_settlement_art import OUT_UI, IsoCanvas, _sub, flat, stone_tex, ST
 
 ORE = pal("#7a3a1e", "#a8562a", "#cf7a3c", "#eaa060")
 DEAD = pal("#2a2422", "#3e3532", "#544844", "#6b5e58")
-
-
-def make_iron_deposit():
-    """Grey boulder cluster with rusty ore veins (40x28, pivot 20x22)."""
-    rng = random.Random(41)
-    w, h = 40, 28
-    img, px = new_sprite(w, h)
-    bx, by = 20, 22
-    draw_shadow(px, w, h, bx + 3, by, 17, 4)
-    blobs = [(bx - 6, by - 7, 9, 6.5), (bx + 6, by - 6, 8, 6), (bx, by - 12, 7, 5.5), (bx + 12, by - 3, 4.5, 3.5),
-             (bx - 13, by - 3, 4.5, 3.5)]
-    mask = {}
-    for y in range(h):
-        for x in range(w):
-            for (cx, cy, rx, ry) in blobs:
-                dx, dy = (x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry
-                dd = dx * dx + dy * dy
-                if dd <= 1:
-                    n = (round(dx * 2) / 2, round(dy * 2) / 2 - 0.2, math.sqrt(1 - dd))
-                    mask[(x, y)] = max(mask.get((x, y), 0), shade_index(n, STONE, (rng.random() - 0.5) * 0.15))
-                    break
-    for (x, y), i in mask.items():
-        if (x, y + 1) not in mask:
-            i = 0
-        elif (x + 1, y) not in mask:
-            i = min(i, 1)
-        px[x, y] = STONE[i] + (255,)
-    keys = [k for k in mask if mask[k] >= 2]
-    for _ in range(16):   # ore veins: short diagonal streaks
-        x, y = keys[rng.randrange(len(keys))]
-        for k in range(rng.randint(2, 4)):
-            if (x + k, y + k // 2) in mask:
-                px[x + k, y + k // 2] = ORE[1 + (k == 0) + (rng.random() < 0.3)] + (255,)
-    img.save(OUT_PROPS / "iron_deposit.png")
-    return img.size, (bx, by)
 
 
 def make_dead_tree(seed):
@@ -163,33 +128,134 @@ def make_poi_icon():
     img.save(OUT_UI / "icon_poi.png")
 
 
-def make_iron_icon():
+def make_gold_mine(depleted=False):
+    """Neutral gold mine on 3x3 cells: a rock mound with a timber-framed
+    entrance and glinting gold veins; a gold cart by the door. Depleted:
+    the entrance has collapsed and the veins are gone. 168x112, pivot at
+    the footprint centre (84, 78)."""
+    rng = random.Random(77 if not depleted else 78)
+    w, h = 168, 112
+    img, px = new_sprite(w, h)
+    bx, by = 84, 78
+    draw_shadow(px, w, h, bx + 8, by + 10, 70, 18)
+    # craggy mound built from faceted boulders (darker, warm-grey rock)
+    rock = pal("#2e2b28", "#423e39", "#58534c", "#6e685f", "#857e73", "#9b9487")
+    blobs = [(bx, by - 20, 52, 30), (bx - 40, by - 4, 30, 20), (bx + 42, by - 2, 30, 20),
+             (bx - 18, by - 34, 26, 18), (bx + 20, by - 30, 28, 20), (bx - 58, by + 6, 18, 12),
+             (bx + 58, by + 8, 18, 12), (bx, by + 6, 44, 20)]
+    mound = {}
+    for y in range(h):
+        for x in range(w):
+            best = None
+            for (cx, cy, rx, ry) in blobs:
+                dx, dy = (x + 0.5 - cx) / rx, (y + 0.5 - cy) / ry
+                dd = dx * dx + dy * dy
+                if dd <= 1:
+                    z = cy + math.sqrt(1 - dd) * ry
+                    if best is None or z > best[0]:
+                        best = (z, dx, dy, math.sqrt(1 - dd))
+            if best:
+                n = (round(best[1] * 3) / 3, round(best[2] * 3) / 3 - 0.25, best[3])
+                mound[(x, y)] = shade_index(n, rock, (rng.random() - 0.5) * 0.08)
+    for (x, y), i in mound.items():
+        if (x, y + 1) not in mound:
+            i = 0
+        elif (x + 1, y) not in mound:
+            i = min(i, 1)
+        px[x, y] = rock[i] + (255,)
+    if not depleted:
+        keys = [k for k in mound if mound[k] >= 2 and k[1] < by + 4]
+        for _ in range(16):   # gold veins: bright clustered streaks
+            x, y = keys[rng.randrange(len(keys))]
+            length = rng.randint(4, 8)
+            for k in range(length):
+                xx, yy = x + k, y + (k // 2) * (1 if rng.random() < 0.6 else -1)
+                if (xx, yy) in mound:
+                    px[xx, yy] = GOLD_ORE[2] + (255,)
+                    if (xx, yy - 1) in mound and k % 2 == 0:
+                        px[xx, yy - 1] = GOLD_ORE[3] + (255,)
+                    if (xx, yy + 1) in mound:
+                        px[xx, yy + 1] = GOLD_ORE[0] + (255,)
+    # entrance (front, slightly right of centre)
+    ex, ey = bx + 6, by + 14
+    for y in range(ey - 22, ey):
+        for x in range(ex - 10, ex + 10):
+            px[x, y] = (rgb("#120e0c") if not depleted else rgb("#423e39")) + (255,)
+    if depleted:
+        for (x0, y0) in ((ex - 12, ey - 18), (ex - 12, ey - 10)):   # boards across
+            for x in range(x0, x0 + 24):
+                px[x, y0 + (x - x0) // 6] = BARK[2] + (255,)
+                px[x, y0 + 1 + (x - x0) // 6] = BARK[1] + (255,)
+        for _ in range(30):                                       # rubble
+            x, y = ex - 12 + rng.randrange(24), ey - 6 + rng.randrange(7)
+            px[x, y] = STONE[rng.randrange(1, 4)] + (255,)
+    for y in range(ey - 25, ey + 1):
+        for x in (ex - 13, ex - 12, ex - 11, ex + 10, ex + 11, ex + 12):
+            px[x, y] = (BARK[2] if x in (ex - 13, ex + 10) else BARK[1]) + (255,)
+    for x in range(ex - 14, ex + 14):
+        px[x, ey - 26] = BARK[3] + (255,)
+        px[x, ey - 25] = BARK[2] + (255,)
+        px[x, ey - 24] = BARK[1] + (255,)
+    if not depleted:
+        # mine cart with gold
+        cx, cy = ex + 22, ey + 4
+        for y in range(cy - 6, cy):
+            for x in range(cx - 7, cx + 7):
+                px[x, y] = (BARK[2] if y > cy - 4 else BARK[3]) + (255,)
+        for y in range(cy - 9, cy - 5):
+            for x in range(cx - 6, cx + 6):
+                if abs(x - cx) + (cy - 6 - y) * 2 < 8:
+                    px[x, y] = GOLD_ORE[2 + (x < cx)] + (255,)
+        for x in (cx - 5, cx + 4):
+            px[x, cy] = rgb("#2a2420") + (255,)
+            px[x + 1, cy] = rgb("#2a2420") + (255,)
+        for x in range(ex - 30, ex + 40):          # rails
+            if x % 4 == 0:
+                px[x, ey + 6 + (x - ex) // 8] = BARK[0] + (255,)
+    name = "gold_mine_depleted" if depleted else "gold_mine"
+    img.save(OUT_PROPS / f"{name}.png")
+    return img.size, (bx, by)
+
+
+def make_gold_icon():
     img, px = new_sprite(16, 16)
-    steel = pal("#3e4448", "#646c71", "#8c959a", "#c0c8cc")
-    for y in range(6, 13):
-        half = 3 + (y - 6) // 2 + (y - 6) % 2      # ingot: narrow top, wide base
-        for x in range(8 - half, 8 + half):
-            idx = 3 if y == 6 else 2 if x < 8 else 1
-            if y == 12:
-                idx = 0
-            px[x, y] = steel[idx] + (255,)
-    for (x, y) in ((4, 4), (5, 4), (11, 3), (12, 3), (12, 4)):
-        px[x, y] = ORE[2] + (255,)
+    for (cx, cy) in ((6, 11), (10, 11), (8, 7)):
+        for y in range(16):
+            for x in range(16):
+                dx, dy = (x + 0.5 - cx) / 3.6, (y + 0.5 - cy) / 2.3
+                if dx * dx + dy * dy <= 1:
+                    idx = 3 if dy < -0.3 and dx < 0.2 else 2 if dy < 0.4 else 1
+                    px[x, y] = GOLD_ORE[idx] + (255,)
     filled = {(x, y) for y in range(16) for x in range(16) if px[x, y][3]}
     for (x, y) in filled:
-        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            n = (x + dx, y + dy)
+        for ddx, ddy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            n = (x + ddx, y + ddy)
             if n not in filled and 0 <= n[0] < 16 and 0 <= n[1] < 16:
                 px[n] = rgb("#1a120c") + (255,)
-    img.save(OUT_UI / "icon_iron.png")
+    img.save(OUT_UI / "icon_gold.png")
+
+
+def make_carry_gold():
+    from generate_settlement_art import OUT_UNITS
+    img, px = new_sprite(10, 7)
+    for y in range(7):
+        for x in range(10):
+            dx, dy = (x + 0.5 - 5) / 4.8, (y + 0.5 - 3.8) / 3.2
+            if dx * dx + dy * dy <= 1:
+                px[x, y] = (rgb("#8a7448") if dy > 0.3 else rgb("#b09a68")) + (255,)
+    for (x, y) in ((4, 1), (5, 1), (6, 2), (3, 2)):
+        px[x, y] = GOLD_ORE[3] + (255,)
+    img.save(OUT_UNITS / "carry_gold.png")
 
 
 if __name__ == "__main__":
-    print("iron_deposit", make_iron_deposit())
     print("dead_tree_a", make_dead_tree(1))
     print("dead_tree_b", make_dead_tree(4))
     print("ruins", make_ruins())
     print("mine_entrance", make_mine_entrance())
     make_poi_icon()
-    make_iron_icon()
+    print("gold_mine", make_gold_mine())
+    print("gold_mine_depleted", make_gold_mine(True))
+    make_gold_icon()
+    make_carry_gold()
     print("done")

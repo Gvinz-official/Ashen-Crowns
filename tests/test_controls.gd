@@ -115,8 +115,6 @@ func _run() -> void:
 	_selection = _main.get_node("SelectionController")
 	_camera = _main.get_node("Camera")
 	_population = _main.get_node("PopulationManager")
-	_population.settings.food_per_person_per_minute = 0.0
-	_population.settings.growth_interval = 1.0e9
 	Engine.time_scale = TIME_SCALE
 	var workers := _workers()
 

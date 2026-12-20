@@ -5,10 +5,10 @@
 
 [resource]
 script = ExtResource("1_script")
-display_name = "Большие склады"
-description = "Вместимость всех хранилищ +50%."
+display_name = "Опытные строители"
+description = "Рабочие строят на 30% быстрее."
 era = 2
-cost = Dictionary[int, int]({0: 100, 1: 60})
+cost = Dictionary[int, int]({4: 120, 0: 120})
 research_time = 35.0
 research_building = ExtResource("2_building")
-effects = Dictionary[String, float]({"storage": 0.5})
+effects = Dictionary[String, float]({"build_speed": 0.3})

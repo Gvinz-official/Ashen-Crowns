@@ -1,10 +1,10 @@
 class_name Worker
 extends Unit
-## Worker unit: gathers from a gather source (ResourceNode: trees, rocks;
-## Farm: food) and carries the load to the nearest storage, repeating until
+## Worker unit: gathers from a gather source (ResourceNode: trees; GoldMine) and carries the load to the nearest storage, repeating until
 ## the order is cancelled or no reachable source is left nearby.
 ##
 ## Gather loop: TO_RESOURCE -> GATHERING -> TO_DROPOFF -> (deposit) -> TO_RESOURCE
+## Gold: one worker inside a mine at a time (others wait), one trip per visit.
 ##
 ## Gather-source interface (duck-typed, see resource_node.gd and farm.gd):
 ##   get_resource_type(), is_depleted(), harvest(n) -> int,
@@ -15,6 +15,8 @@ enum Phase { IDLE, TO_RESOURCE, GATHERING, TO_DROPOFF, TO_BUILD, BUILDING }
 
 ## How far (cells) a worker looks for a replacement resource node.
 const SEARCH_RADIUS := 10
+## How far (cells) a worker looks for another gold mine.
+const GOLD_SEARCH_RADIUS := 20
 ## How many candidate resource nodes are path-checked before giving up.
 const MAX_RESOURCE_CANDIDATES := 6
 ## Distance (pixels) from the trunk/rock base where a worker stops to work.
@@ -22,17 +24,13 @@ const MAX_RESOURCE_CANDIDATES := 6
 const WORK_STAND_DISTANCE := 16.0
 const CARRY_TEXTURES := {
 	ResourceType.Type.WOOD: preload("res://assets/sprites/units/carry_logs.png"),
-	ResourceType.Type.STONE: preload("res://assets/sprites/units/carry_stone.png"),
-	ResourceType.Type.IRON: preload("res://assets/sprites/units/carry_stone.png"),
-	ResourceType.Type.FOOD: preload("res://assets/sprites/units/carry_food.png"),
+	ResourceType.Type.GOLD: preload("res://assets/sprites/units/carry_gold.png"),
 }
 
 ## Technology effect that speeds up gathering of each resource.
 const GATHER_BONUS_KEYS := {
 	ResourceType.Type.WOOD: "gather_wood",
-	ResourceType.Type.STONE: "gather_stone",
-	ResourceType.Type.IRON: "gather_iron",
-	ResourceType.Type.FOOD: "gather_food",
+	ResourceType.Type.GOLD: "gather_gold",
 }
 
 var phase: Phase = Phase.IDLE
@@ -47,6 +45,8 @@ var _gather_timer: float = 0.0
 var _gather_interval: float = 1.0
 ## True while a gather order is in effect (the loop should continue).
 var _task_active: bool = false
+## Waiting at a busy gold mine entrance.
+var _waiting: bool = false
 var _site: Building          # construction site being built
 
 @onready var _carry_sprite: Sprite2D = $CarrySprite
@@ -129,7 +129,9 @@ func get_status_text() -> String:
 		Phase.TO_RESOURCE:
 			return "Идёт к работе" + load_text
 		Phase.GATHERING:
-			return ("Работает на ферме" if _target is Farm else "Добывает") + load_text
+			if _target is GoldMine:
+				return ("Ждёт у шахты" if _waiting else "Добывает золото") + load_text
+			return "Рубит дерево" + load_text
 		Phase.TO_DROPOFF:
 			return "Несёт на склад" + load_text
 		Phase.TO_BUILD:
@@ -151,7 +153,19 @@ func _process(delta: float) -> void:
 
 
 func _release_target() -> void:
+	_leave_mine()
 	if is_instance_valid(_target):
+		_target.release(self)
+
+
+## Comes out of a gold mine (visible again, the mine is free).
+func _leave_mine() -> void:
+	_waiting = false
+	if hidden_inside:
+		hidden_inside = false
+		# Enemy miners stay hidden until the fog of war shows them again.
+		visible = team == PLAYER_TEAM
+	if is_instance_valid(_target) and _target is GoldMine:
 		_target.release(self)
 
 
@@ -176,11 +190,13 @@ func _go_to_resource(source: Node2D) -> void:
 	var candidates: Array[Node2D] = []
 	if is_instance_valid(source) and not source.is_depleted():
 		candidates.append(source)
-	# Finite nodes (trees, rocks) may be replaced by nearby ones; a farm may not.
-	if source == null or source is ResourceNode:
-		for other in world.find_resources_near(_gather_type, _last_resource_cell, SEARCH_RADIUS):
-			if other != source and candidates.size() < MAX_RESOURCE_CANDIDATES:
-				candidates.append(other)
+	# A depleted source is replaced by the nearest one of the same kind.
+	var nearby: Array = world.find_gold_mines_near(_last_resource_cell, GOLD_SEARCH_RADIUS) \
+		if _gather_type == ResourceType.Type.GOLD \
+		else world.find_resources_near(_gather_type, _last_resource_cell, SEARCH_RADIUS)
+	for other in nearby:
+		if other != source and candidates.size() < MAX_RESOURCE_CANDIDATES:
+			candidates.append(other)
 
 	for candidate in candidates:
 		var path: Array[Vector2i] = candidate.find_work_path(world.nav, get_cell())
@@ -267,7 +283,7 @@ func _update_building(delta: float) -> void:
 		phase = Phase.IDLE
 		play(&"idle")
 		return
-	if _site.add_build_progress(delta):
+	if _site.add_build_progress(delta * (1.0 + world.bonus(team, "build_speed"))):
 		notify("Построено: %s" % _site.data.display_name)
 		_leave_site()
 		phase = Phase.IDLE
@@ -278,11 +294,18 @@ func _start_gathering() -> void:
 	if not is_instance_valid(_target) or _target.is_depleted():
 		_go_to_resource(null)
 		return
-	if not _target.try_reserve(self):
-		_finish_task("Здесь уже работает максимум рабочих")
-		return
 	phase = Phase.GATHERING
 	_gather_timer = 0.0
+	if not _target.try_reserve(self):
+		# A gold mine holds one worker at a time: wait at the entrance.
+		_waiting = true
+		face_towards(_target.get_work_focus())
+		play(&"idle")
+		return
+	_waiting = false
+	if _target is GoldMine:
+		hidden_inside = true
+		visible = false   # inside the mine
 	_gather_interval = _target.get_gather_interval(data.gather_interval) \
 		/ (1.0 + world.bonus(team, GATHER_BONUS_KEYS.get(_gather_type, "")))
 	var focus: Vector2 = _target.get_work_focus()
@@ -291,8 +314,12 @@ func _start_gathering() -> void:
 
 
 func _update_gathering(delta: float) -> void:
-	if not is_instance_valid(_target):
+	if not is_instance_valid(_target) or (_waiting and _target.is_depleted()):
 		_after_resource_lost()
+		return
+	if _waiting:
+		if _target.try_reserve(self):
+			_start_gathering()
 		return
 	_gather_timer += delta
 	if _gather_timer < _gather_interval:
@@ -302,6 +329,14 @@ func _update_gathering(delta: float) -> void:
 	if taken > 0:
 		carried_type = _gather_type
 		carried_amount += taken
+	if _target is GoldMine:
+		# One trip of gold per visit: step out and carry it home.
+		_leave_mine()
+		if carried_amount > 0:
+			_go_to_dropoff()
+		else:
+			_after_resource_lost()
+		return
 	if carried_amount >= get_carry_capacity():
 		_go_to_dropoff()
 	elif taken == 0 or _target.is_depleted():

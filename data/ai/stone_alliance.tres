@@ -1,7 +1,6 @@
 [gd_resource type="Resource" script_class="AIProfile" format=3]
 
 [ext_resource type="Script" path="res://scripts/ai/ai_profile.gd" id="1_profile"]
-[ext_resource type="PackedScene" path="res://scenes/buildings/farm.tscn" id="2_farm"]
 [ext_resource type="PackedScene" path="res://scenes/buildings/house.tscn" id="3_house"]
 [ext_resource type="PackedScene" path="res://scenes/buildings/barracks.tscn" id="4_barracks"]
 [ext_resource type="PackedScene" path="res://scenes/buildings/warehouse.tscn" id="5_warehouse"]
@@ -10,14 +9,15 @@
 script = ExtResource("1_profile")
 faction_name = "Каменный союз"
 team = 2
-starting_resources = Dictionary[int, int]({0: 150, 1: 60, 2: 40, 3: 150})
+starting_resources = Dictionary[int, int]({4: 400, 0: 150})
 starting_workers = 3
 starting_soldiers = 2
 base_clearing_radius = 6
+home_mine_gold = 9000
 target_workers = 8
-gather_weights = Dictionary[int, int]({0: 3, 1: 1, 2: 2, 3: 2})
+gather_weights = Dictionary[int, int]({4: 5, 0: 3})
 gather_radius = 26
-build_order = Array[PackedScene]([ExtResource("2_farm"), ExtResource("3_house"), ExtResource("4_barracks"), ExtResource("3_house"), ExtResource("5_warehouse"), ExtResource("3_house")])
+build_order = Array[PackedScene]([ExtResource("3_house"), ExtResource("4_barracks"), ExtResource("3_house"), ExtResource("5_warehouse"), ExtResource("3_house")])
 builders_per_site = 2
 max_army = 8
 train_queue_size = 2
