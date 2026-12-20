@@ -13,3 +13,5 @@ attack_damage = 0
 sight_range = 120.0
 armor = 0
 role = "Добыча и стройка"
+cost = Dictionary[int, int]({3: 25})
+train_time = 12.0

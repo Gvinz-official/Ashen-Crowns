@@ -38,6 +38,14 @@ func _wait_until(condition: Callable, timeout: float) -> bool:
 	return condition.call()
 
 
+func _units_of(script_type: Variant) -> Array[Unit]:
+	var result: Array[Unit] = []
+	for n in get_nodes_in_group(&"player_units"):
+		if is_instance_of(n, script_type):
+			result.append(n)
+	return result
+
+
 func _workers() -> Array[Worker]:
 	var result: Array[Worker] = []
 	for n in get_nodes_in_group(&"workers"):
@@ -182,6 +190,47 @@ func _run() -> void:
 		"worker stops ~%d px from the trunk (%.1f px)" % [Worker.WORK_STAND_DISTANCE, dist])
 	_check(max_jump < 4.0, "worker walks up smoothly, no teleport (max step %.2f px/frame)" % max_jump)
 
+	# --- No stepping back when an order is (re)issued -----------------------------
+	var runner := _units_of(Soldier)[0] as Soldier
+	runner.command_stop()
+	var goal := _world.cell_to_world(_world.nav.nearest_walkable(runner.get_cell() + Vector2i(0, 8), 2))
+	_selection.select_units([runner])
+	_click(MOUSE_BUTTON_RIGHT, goal)
+	await _wait(0.35)               # mid-way between cells
+	var worst_back := 0.0
+	var prev := runner.global_position.distance_to(goal)
+	_click(MOUSE_BUTTON_RIGHT, goal) # same order again
+	var until := Time.get_ticks_msec() + 600
+	while Time.get_ticks_msec() < until:
+		await process_frame
+		var d := runner.global_position.distance_to(goal)
+		worst_back = maxf(worst_back, d - prev)
+		prev = d
+	_check(worst_back < 0.5, "re-issued order: no step back (worst %.2f px)" % worst_back)
+	# A unit nudged off its cell centre (stacked units separate) moves straight on.
+	var a := _units_of(Soldier)[1] as Soldier
+	var b := _units_of(Soldier)[2] as Soldier
+	a.command_stop()
+	b.command_stop()
+	b.global_position = a.global_position
+	await _wait(1.0)                # separation pushes them apart
+	var away := a.global_position - _world.cell_to_world(a.get_cell())
+	var goal2 := _world.cell_to_world(_world.nav.nearest_walkable(a.get_cell() + Vector2i(6, 0), 2))
+	if away.length() > 1.0:
+		_selection.select_units([a])
+		prev = a.global_position.distance_to(goal2)
+		_click(MOUSE_BUTTON_RIGHT, goal2)
+		worst_back = 0.0
+		until = Time.get_ticks_msec() + 600
+		while Time.get_ticks_msec() < until:
+			await process_frame
+			var d := a.global_position.distance_to(goal2)
+			worst_back = maxf(worst_back, d - prev)
+			prev = d
+		_check(worst_back < 0.5, "nudged unit: no step back towards its old cell (worst %.2f px)" % worst_back)
+	else:
+		print("  SKIP  nudged-unit check (separation did not move the unit)")
+
 	# --- Esc clears -------------------------------------------------------------------
 	var esc := InputEventAction.new()
 	esc.action = &"selection_clear"
@@ -207,7 +256,16 @@ func _run() -> void:
 	await process_frame
 	_check(picked.is_moving() and _selection.get_selected() == picked, "LMB on ground orders a move and keeps the selection")
 	var hall := _world.get_building_at(_world.get_center_cell())
-	_click(MOUSE_BUTTON_LEFT, hall.global_position + Vector2(0, -40))
+	# A soldier has no order for a Town Hall (a loaded worker would deliver).
+	_selection.select_units([_units_of(Soldier)[0]])
+	# A point on the hall's sprite with no unit in front of it.
+	var on_hall := hall.global_position
+	for dy in range(20, 120, 4):
+		var pt := hall.global_position + Vector2(0, -dy)
+		if hall.hit_test(pt) and _world.pick_unit(pt) == null:
+			on_hall = pt
+			break
+	_click(MOUSE_BUTTON_LEFT, on_hall)
 	await process_frame
 	_check(_selection.get_selected() == hall, "LMB on a building with no order selects the building")
 	_click(MOUSE_BUTTON_LEFT, picked.global_position + Vector2(0, -8))

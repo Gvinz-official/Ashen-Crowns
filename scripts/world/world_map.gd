@@ -326,6 +326,19 @@ func _remove_prop_at(cell: Vector2i) -> void:
 	prop.queue_free()
 
 
+## A walkable cell next to `building` (front side first) where no unit
+## stands, for units that step out of it.
+func free_cell_near(building: Building) -> Vector2i:
+	var cells := get_cells_around(building, building.center_cell + Vector2i(3, 3))
+	var occupied := {}
+	for node in get_tree().get_nodes_in_group(&"units"):
+		occupied[(node as Unit).get_cell()] = true
+	for c in cells:
+		if not occupied.has(c):
+			return c
+	return cells[0] if not cells.is_empty() else building.center_cell
+
+
 ## Walkable cells around a building footprint, closest to `toward` first.
 func get_cells_around(building: Building, toward: Vector2i) -> Array[Vector2i]:
 	var footprint := building.get_footprint_cells()

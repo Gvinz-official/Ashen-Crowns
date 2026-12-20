@@ -280,6 +280,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			select(null)
 		elif not get_own_units().is_empty():
 			issue_order(_screen_to_world(mb.position), false)
+		elif _selected_trainer() != null:
+			_set_rally(_selected_trainer(), _screen_to_world(mb.position))
 		get_viewport().set_input_as_handled()
 
 
@@ -309,7 +311,25 @@ func _left_click(world_pos: Vector2, shift: bool, double: bool) -> void:
 	if left_click_orders and not get_own_units().is_empty():
 		issue_order(world_pos, true)
 		return
-	select(_world.pick_building(world_pos))
+	var building := _world.pick_building(world_pos)
+	if left_click_orders and building == null and _selected_trainer() != null:
+		_set_rally(_selected_trainer(), world_pos)   # LMB scheme: ground click = rally
+		return
+	select(building)
+
+
+## The selected building if it trains units (rally point target).
+func _selected_trainer() -> Building:
+	var only := get_selected()
+	if _selection.size() == 1 and only is Building and (only as Building).can_train():
+		return only as Building
+	return null
+
+
+func _set_rally(building: Building, world_pos: Vector2) -> void:
+	building.set_rally_point(world_pos)
+	_world.show_click_marker(world_pos, ClickIndicator.Kind.ACTION)
+	notify_text("Точка сбора установлена")
 
 
 func _issue_attack_move(world_pos: Vector2) -> void:

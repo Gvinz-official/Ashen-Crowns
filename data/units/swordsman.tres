@@ -13,3 +13,5 @@ attack_cooldown = 1.2
 sight_range = 160.0
 armor = 2
 role = "Пехота"
+cost = Dictionary[int, int]({3: 30, 2: 10})
+train_time = 20.0

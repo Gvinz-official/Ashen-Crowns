@@ -199,6 +199,7 @@ func _run() -> void:
 	var pop_before := _population.get_population()
 	_ledger.add(F, 100)
 	var food_pre_growth := _ledger.get_amount(F)
+	settings.auto_growth = true   # optional mode; default is training in the Town Hall
 	settings.growth_interval = 5.0
 	var grew := await _wait_until(func() -> bool: return _population.get_population() == pop_before + 1, 8.0)
 	_check(grew, "population grows when there is housing and food")
@@ -211,6 +212,7 @@ func _run() -> void:
 	_check(_population.get_population() == _population.get_capacity() and _population.get_growth_block_reason() == "Нет свободного жилья",
 		"no growth beyond housing")
 	settings.growth_interval = 1.0e9
+	settings.auto_growth = false
 
 	# --- Food consumption and hunger -------------------------------------------
 	var pop := _population.get_population()

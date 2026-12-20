@@ -10,6 +10,10 @@ signal build_requested(index: int)
 signal cancel_construction_requested(building: Building)
 ## A unit command button: &"attack_move", &"stop" or &"hold".
 signal command_requested(command: StringName)
+## Train `scene` in `building` (production panel button).
+signal train_requested(building: Building, scene: PackedScene)
+## Cancel queue entry `index` of `building` (click on a queue slot).
+signal cancel_training_requested(building: Building, index: int)
 
 ## Command buttons for selected soldiers: [id, label, tooltip].
 const COMMANDS := [
@@ -50,6 +54,11 @@ var _catalog: BuildingCatalog
 var _build_buttons: Array[Button] = []
 var _world: WorldMap
 var _camera: RTSCamera
+## Building whose production panel is shown, and the scene list behind it.
+var _trainer: Building
+var _train_buttons: Array[Button] = []
+var _queue_buttons: Array[Button] = []
+static var _icon_cache: Dictionary = {}
 
 @onready var _resource_bar: HBoxContainer = %ResourceBar
 @onready var _info_label: Label = %InfoLabel
@@ -64,6 +73,12 @@ var _camera: RTSCamera
 @onready var _command_row: HBoxContainer = %CommandRow
 @onready var _pause_label: Label = %PauseLabel
 @onready var minimap: Minimap = %Minimap
+@onready var _build_bar: PanelContainer = %BuildBar
+@onready var _production_bar: PanelContainer = %ProductionBar
+@onready var _train_row: HBoxContainer = %TrainRow
+@onready var _queue_row: HBoxContainer = %QueueRow
+@onready var _queue_label: Label = %QueueLabel
+@onready var _train_progress: ProgressBar = %TrainProgress
 
 
 func _ready() -> void:
@@ -76,6 +91,12 @@ func _ready() -> void:
 	_population_label = pop_box.get_meta(&"amount")
 	(pop_box.get_meta(&"capacity") as Label).queue_free()
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	var bar_bg := StyleBoxFlat.new()
+	bar_bg.bg_color = Color(0.075, 0.055, 0.04)
+	var bar_fill := StyleBoxFlat.new()
+	bar_fill.bg_color = Color(0.85, 0.7, 0.35)
+	_train_progress.add_theme_stylebox_override(&"background", bar_bg)
+	_train_progress.add_theme_stylebox_override(&"fill", bar_fill)
 	for c in COMMANDS:
 		var button := Button.new()
 		button.text = c[1]
@@ -235,6 +256,109 @@ func is_command_bar_visible() -> bool:
 	return _command_bar.visible
 
 
+func is_build_menu_visible() -> bool:
+	return _build_bar.visible
+
+
+func is_production_visible() -> bool:
+	return _production_bar.visible
+
+
+func get_train_button(index: int) -> Button:
+	return _train_buttons[index]
+
+
+func get_queue_button(index: int) -> Button:
+	return _queue_buttons[index]
+
+
+# --- Production panel (buildings that train units) -------------------------------
+
+func _refresh_production() -> void:
+	var trainer: Building = null
+	if _selection.size() == 1 and _selection[0] is Building and (_selection[0] as Building).can_train():
+		trainer = _selection[0]
+	_production_bar.visible = trainer != null
+	if trainer == null:
+		_trainer = null
+		return
+	if trainer != _trainer:
+		_trainer = trainer
+		_build_train_buttons()
+	for i in _train_buttons.size():
+		var scene: PackedScene = _trainer.data.trains[i]
+		var unit := Building.unit_data_of(scene)
+		var error := _trainer.get_train_error(scene)
+		_train_buttons[i].disabled = error != ""
+		_train_buttons[i].tooltip_text = "Обучить: %s (%.0f с)" % [unit.display_name, unit.train_time] + \
+			("" if error == "" else "\n" + error)
+	for i in _queue_buttons.size():
+		var slot := _queue_buttons[i]
+		if i < _trainer.queue.size():
+			slot.icon = _unit_icon(_trainer.queue[i])
+			slot.disabled = false
+			slot.tooltip_text = "Отменить (ресурсы вернутся)"
+		else:
+			slot.icon = null
+			slot.disabled = true
+			slot.tooltip_text = ""
+	if _trainer.queue.is_empty():
+		_queue_label.text = "Очередь пуста"
+	elif _trainer.waiting_for_housing:
+		_queue_label.text = "Ждёт свободного жилья — постройте дом"
+	else:
+		_queue_label.text = "Обучение: %s" % Building.unit_data_of(_trainer.queue[0]).display_name
+	_train_progress.value = _trainer.get_train_ratio()
+
+
+func _build_train_buttons() -> void:
+	for b in _train_buttons:
+		b.queue_free()
+	for b in _queue_buttons:
+		b.queue_free()
+	_train_buttons.clear()
+	_queue_buttons.clear()
+	for scene: PackedScene in _trainer.data.trains:
+		var unit := Building.unit_data_of(scene)
+		var button := Button.new()
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(100, 56)
+		button.icon = _unit_icon(scene)
+		button.expand_icon = false
+		button.text = "%s\n%s" % [unit.display_name, _format_cost(unit.cost)]
+		_style_button(button)
+		var target := _trainer
+		button.pressed.connect(func() -> void: train_requested.emit(target, scene))
+		_train_row.add_child(button)
+		_train_buttons.append(button)
+	for i in Building.MAX_QUEUE:
+		var slot := Button.new()
+		slot.focus_mode = Control.FOCUS_NONE
+		slot.custom_minimum_size = Vector2(30, 32)
+		_style_button(slot)
+		var index := i
+		slot.pressed.connect(func() -> void:
+			if is_instance_valid(_trainer):
+				cancel_training_requested.emit(_trainer, index))
+		_queue_row.add_child(slot)
+		_queue_buttons.append(slot)
+
+
+## First frame of the unit's sprite sheet as a button icon.
+static func _unit_icon(scene: PackedScene) -> Texture2D:
+	if _icon_cache.has(scene):
+		return _icon_cache[scene]
+	var node := scene.instantiate() as Unit
+	var sprite := node.get_node("Sprite") as Sprite2D
+	var atlas := AtlasTexture.new()
+	atlas.atlas = sprite.texture
+	var size := sprite.texture.get_size() / Vector2(sprite.hframes, sprite.vframes)
+	atlas.region = Rect2(Vector2.ZERO, size)
+	node.free()
+	_icon_cache[scene] = atlas
+	return atlas
+
+
 ## Updates the controls hint for the active mouse scheme.
 func set_control_scheme(left_click_orders: bool) -> void:
 	_left_click_orders = left_click_orders
@@ -271,7 +395,7 @@ func _process(delta: float) -> void:
 
 func _refresh_info() -> void:
 	var growth := ""
-	if _population_manager:
+	if _population_manager and _population_manager.settings.auto_growth:
 		var reason := _population_manager.get_growth_block_reason()
 		growth = ("Рост: %s" % reason) if reason != "" else ("Рост населения: %d%%" % roundi(_population_manager.growth_progress * 100.0))
 		growth += "   ·   "
@@ -288,6 +412,10 @@ func _refresh_selection() -> void:
 		return is_instance_valid(n) and not (n is Unit and (n as Unit).is_dead))
 	_command_bar.visible = _selection.any(func(n: Node2D) -> bool:
 		return n is Soldier and (n as Unit).team == Unit.PLAYER_TEAM)
+	# Construction is a worker's command: the build menu shows only for them.
+	_build_bar.visible = _selection.any(func(n: Node2D) -> bool:
+		return n is Worker and (n as Unit).team == Unit.PLAYER_TEAM)
+	_refresh_production()
 	if _selection.is_empty():
 		_selection_panel.visible = false
 		return

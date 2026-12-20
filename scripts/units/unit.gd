@@ -197,6 +197,13 @@ func move_to_cell(target: Vector2i) -> bool:
 	return follow_cell_path(world.nav.find_path(get_cell(), target))
 
 
+## Paths start at the unit's logical cell. If the unit is not at that cell's
+## centre (mid-step, nudged by separation, standing at a tree) and going
+## there first would be a detour, it heads straight for the next cell
+## instead of stepping back.
+const BACKSTEP_TOLERANCE := 2.0
+
+
 func follow_cell_path(cells: Array[Vector2i]) -> bool:
 	if cells.is_empty():
 		return false
@@ -205,6 +212,12 @@ func follow_cell_path(cells: Array[Vector2i]) -> bool:
 		_path.append(world.cell_to_world(c))
 	_path_index = 0
 	_free_tail = false
+	if _path.size() >= 2:
+		var first := _path[0]
+		var second := _path[1]
+		var via_first := global_position.distance_to(first) + first.distance_to(second)
+		if via_first > global_position.distance_to(second) + BACKSTEP_TOLERANCE:
+			_path_index = 1
 	return true
 
 

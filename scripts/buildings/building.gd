@@ -10,6 +10,12 @@ extends Node2D
 
 ## Emitted once when construction finishes.
 signal constructed(building: Building)
+## A unit finished training and stepped out.
+signal unit_trained(building: Building, unit: Unit)
+## The training queue changed (added, removed, started, finished).
+signal queue_changed(building: Building)
+
+const MAX_QUEUE := 5
 
 const SCAFFOLD_COLOR := Color(0.36, 0.25, 0.15)
 const BAR_BG := Color(0.1, 0.07, 0.05, 0.9)
@@ -28,6 +34,16 @@ var _world: WorldMap
 var _builders: Array[Node] = []
 var _sprite_offsets: Dictionary = {}   # Sprite2D -> original offset
 var _overlay: Node2D
+
+## Training queue of unit scenes; the first entry is in progress.
+var queue: Array[PackedScene] = []
+var train_progress: float = 0.0
+## True while a finished unit waits for free housing.
+var waiting_for_housing: bool = false
+var has_rally_point: bool = false
+var rally_point: Vector2
+
+static var _unit_data_cache: Dictionary = {}   # PackedScene -> UnitData
 
 
 func setup(center: Vector2i, ledger: ResourceLedger, world: WorldMap = null) -> void:
@@ -87,7 +103,106 @@ func get_status_text() -> String:
 		parts.append("Хранилище: +%d каждого ресурса" % data.storage_capacity)
 	if data.population_capacity > 0:
 		parts.append("Жильё: +%d мест" % data.population_capacity)
+	if not queue.is_empty():
+		var unit := unit_data_of(queue[0])
+		parts.insert(0, ("Ждёт свободного жилья: %s" if waiting_for_housing else "Обучение: %s %d%%")
+			% ([unit.display_name] if waiting_for_housing else [unit.display_name, roundi(get_train_ratio() * 100.0)]))
 	return " · ".join(parts)
+
+
+# --- Training -------------------------------------------------------------------
+
+func can_train() -> bool:
+	return is_constructed and not data.trains.is_empty()
+
+
+static func unit_data_of(scene: PackedScene) -> UnitData:
+	if not _unit_data_cache.has(scene):
+		var node := scene.instantiate() as Unit
+		_unit_data_cache[scene] = node.data
+		node.free()
+	return _unit_data_cache[scene]
+
+
+func get_train_ratio() -> float:
+	if queue.is_empty():
+		return 0.0
+	return clampf(train_progress / maxf(unit_data_of(queue[0]).train_time, 0.01), 0.0, 1.0)
+
+
+## Why `scene` cannot be queued right now, or "" if it can (resources are
+## checked last so the reason is the most useful one).
+func get_train_error(scene: PackedScene) -> String:
+	if not can_train() or not data.trains.has(scene):
+		return "Здесь этого не обучить"
+	if queue.size() >= MAX_QUEUE:
+		return "Очередь заполнена (%d)" % MAX_QUEUE
+	var population := get_tree().get_nodes_in_group(&"player_units").size()
+	if population + _queued_population() >= _world.get_population_capacity():
+		return "Нет свободного жилья — постройте дом"
+	var cost := unit_data_of(scene).cost
+	if not _ledger.can_afford(cost):
+		return "Не хватает: %s" % _ledger.describe_shortfall(cost)
+	return ""
+
+
+## Pays and queues `scene`. Returns "" on success or the reason it failed.
+func enqueue(scene: PackedScene) -> String:
+	var error := get_train_error(scene)
+	if error != "" or not _ledger.try_spend(unit_data_of(scene).cost):
+		return error if error != "" else "Не хватает ресурсов"
+	queue.append(scene)
+	queue_changed.emit(self)
+	return ""
+
+
+## Removes queue entry `index` and refunds its full cost.
+func cancel_training(index: int) -> bool:
+	if index < 0 or index >= queue.size():
+		return false
+	var cost := unit_data_of(queue[index]).cost
+	for type: int in cost:
+		_ledger.refund(type, cost[type])
+	queue.remove_at(index)
+	if index == 0:
+		train_progress = 0.0
+		waiting_for_housing = false
+	queue_changed.emit(self)
+	return true
+
+
+func set_rally_point(world_pos: Vector2) -> void:
+	rally_point = world_pos
+	has_rally_point = true
+
+
+func _queued_population() -> int:
+	return queue.size()
+
+
+func _process(delta: float) -> void:
+	if queue.is_empty() or not is_constructed or _world == null:
+		return
+	var unit_data := unit_data_of(queue[0])
+	train_progress = minf(train_progress + delta, unit_data.train_time)
+	if train_progress < unit_data.train_time:
+		return
+	# Finished: step out only if there is housing (queued earlier, a house
+	# may have been lost or units recruited elsewhere since).
+	var population := get_tree().get_nodes_in_group(&"player_units").size()
+	if population >= _world.get_population_capacity():
+		if not waiting_for_housing:
+			waiting_for_housing = true
+			queue_changed.emit(self)
+		return
+	waiting_for_housing = false
+	var scene: PackedScene = queue.pop_front()
+	train_progress = 0.0
+	var unit := _world.spawn_unit(scene, _world.free_cell_near(self))
+	if has_rally_point:
+		unit.command_move(rally_point)
+	queue_changed.emit(self)
+	unit_trained.emit(self, unit)
 
 
 ## Pixel-accurate hit test over every sprite of the building.

@@ -131,6 +131,7 @@ text = "Отменить стройку"
 
 [node name="BuildBar" type="PanelContainer" parent="."]
 unique_name_in_owner = true
+visible = false
 anchors_preset = 3
 anchor_left = 1.0
 anchor_top = 1.0
@@ -148,6 +149,50 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 6
+
+[node name="ProductionBar" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -340.0
+offset_top = -150.0
+offset_right = -8.0
+offset_bottom = -42.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="Column" type="VBoxContainer" parent="ProductionBar"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TrainRow" type="HBoxContainer" parent="ProductionBar/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="QueueLabel" type="Label" parent="ProductionBar/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.72, 0.66, 0.56, 1)
+theme_override_font_sizes/font_size = 12
+text = "Очередь пуста"
+
+[node name="QueueRow" type="HBoxContainer" parent="ProductionBar/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="TrainProgress" type="ProgressBar" parent="ProductionBar/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 6)
+layout_mode = 2
+max_value = 1.0
+show_percentage = false
 
 [node name="CommandBar" type="PanelContainer" parent="."]
 unique_name_in_owner = true

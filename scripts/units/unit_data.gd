@@ -3,6 +3,14 @@ extends Resource
 ## Balance data for a unit type. Values live in data/units/*.tres.
 
 @export var display_name: String = "Unit"
+
+@export_group("Training")
+## Resources spent when queued in a building (refunded on cancel).
+@export var cost: Dictionary[ResourceType.Type, int] = {}
+## Seconds to train in a building.
+@export var train_time: float = 12.0
+
+@export_group("Movement and work")
 ## Movement speed in world pixels per second.
 @export var move_speed: float = 50.0
 ## How many resource units a worker carries per trip (0 = cannot gather).

@@ -1,6 +1,7 @@
 [gd_resource type="Resource" script_class="BuildingData" format=3]
 
 [ext_resource type="Script" path="res://scripts/buildings/building_data.gd" id="1_data"]
+[ext_resource type="PackedScene" path="res://scenes/units/worker.tscn" id="2_worker"]
 
 [resource]
 script = ExtResource("1_data")
@@ -10,3 +11,4 @@ accepted_resources = Array[int]([0, 1, 2, 3, 4, 5])
 storage_capacity = 200
 population_capacity = 6
 description = "Центр поселения: хранилище и жильё."
+trains = Array[PackedScene]([ExtResource("2_worker")])

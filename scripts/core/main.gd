@@ -39,7 +39,9 @@ func _ready() -> void:
 
 	_ledger.amount_changed.connect(_hud.set_resource_amount)
 	_ledger.capacity_changed.connect(_hud.set_resource_capacity)
-	_world.building_placed.connect(func(_b: Building) -> void: _update_storage_capacity())
+	_world.building_placed.connect(func(b: Building) -> void:
+		_update_storage_capacity()
+		b.unit_trained.connect(_on_unit_trained))
 	_world.building_completed.connect(func(_b: Building) -> void: _update_storage_capacity())
 	_world.building_removed.connect(func(_b: Building) -> void: _update_storage_capacity())
 	_selection.setup(_world)
@@ -60,6 +62,8 @@ func _ready() -> void:
 	_hud.bind_build_menu(CATALOG, _ledger)
 	_hud.build_requested.connect(_placer.begin)
 	_hud.cancel_construction_requested.connect(_cancel_construction)
+	_hud.train_requested.connect(_on_train_requested)
+	_hud.cancel_training_requested.connect(func(b: Building, i: int) -> void: b.cancel_training(i))
 	_placer.placement_started.connect(_hud.set_placing)
 	_placer.placement_ended.connect(func() -> void: _hud.set_placing(-1))
 	_placer.notified.connect(_hud.show_message)
@@ -123,6 +127,17 @@ func _spawn_bandit_camp() -> void:
 		_world.spawn_unit(BANDIT_SCENE, cell)
 
 
+func _on_unit_trained(_building: Building, unit: Unit) -> void:
+	unit.notified.connect(_hud.show_unit_message)
+	_hud.show_message("Обучен: %s" % unit.get_display_name())
+
+
+func _on_train_requested(building: Building, scene: PackedScene) -> void:
+	var error := building.enqueue(scene)
+	if error != "":
+		_hud.show_message(error)
+
+
 ## A new site is built by the selected workers, if any.
 func _on_site_placed(site: Building) -> void:
 	var builders := 0
@@ -167,15 +182,5 @@ func _update_storage_capacity() -> void:
 
 ## Creates one unit next to the Town Hall (start and population growth).
 func _spawn_inhabitant(scene: PackedScene = WORKER_SCENE) -> void:
-	var center := _world.get_center_cell()
-	var cells := _world.get_cells_around(_town_hall, center + Vector2i(3, 3))
-	var occupied := {}
-	for w in get_tree().get_nodes_in_group(&"player_units"):
-		occupied[(w as Unit).get_cell()] = true
-	var cell: Vector2i = cells[0]
-	for c in cells:
-		if not occupied.has(c):
-			cell = c
-			break
-	var unit := _world.spawn_unit(scene, cell)
+	var unit := _world.spawn_unit(scene, _world.free_cell_near(_town_hall))
 	unit.notified.connect(_hud.show_unit_message)

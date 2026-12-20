@@ -1,7 +1,8 @@
 class_name PopulationManager
 extends Node
 ## Population of the settlement: counts inhabitants (player units), feeds them
-## from storage and grows the population while there is housing and food.
+## from storage. New inhabitants are trained in buildings; optional automatic
+## growth (EconomySettings.auto_growth) raises them over time instead.
 ##
 ## Hunger never kills or removes progress: it stops growth and warns the
 ## player until food is available again.
@@ -85,7 +86,7 @@ func _set_starving(value: bool) -> void:
 
 
 func _grow(delta: float) -> void:
-	if get_growth_block_reason() != "":
+	if not settings.auto_growth or get_growth_block_reason() != "":
 		growth_progress = 0.0
 		return
 	growth_progress += delta / settings.growth_interval

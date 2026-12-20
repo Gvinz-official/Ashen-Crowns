@@ -34,6 +34,10 @@ extends Resource
 ## Housing added to the population limit.
 @export var population_capacity: int = 0
 
+@export_group("Training")
+## Unit scenes this building can train (e.g. the Town Hall trains workers).
+@export var trains: Array[PackedScene] = []
+
 @export_group("Production")
 ## Resource produced by workers assigned here (producers only).
 @export var produced_resource: ResourceType.Type = ResourceType.Type.FOOD
