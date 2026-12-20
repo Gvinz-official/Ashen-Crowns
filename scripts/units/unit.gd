@@ -51,6 +51,7 @@ var _cell: Vector2i = Vector2i.ZERO
 ## True when the last path point is a free spot (see append_path_point).
 var _free_tail: bool = false
 var health: int = 1
+var _known_max_health: int = 1
 var is_dead: bool = false
 var _selected: bool = false
 var _bar: Node2D
@@ -70,7 +71,8 @@ func _ready() -> void:
 		_ring.texture = ENEMY_RING
 		_ring.visible = true
 		_ring.modulate.a = 0.6
-	health = data.max_health
+	health = get_max_health()
+	_known_max_health = health
 	_cell = world.world_to_cell(global_position) if world else Vector2i.ZERO
 	_bar = Node2D.new()
 	_bar.z_index = 20
@@ -123,14 +125,46 @@ func can_attack() -> bool:
 	return data.attack_damage > 0
 
 
+## Key of this unit type for technology effects, e.g. "swordsman".
+func stat_key() -> String:
+	return data.resource_path.get_file().get_basename()
+
+
+func _stat_bonus(stat: String) -> int:
+	return roundi(world.bonus(team, "%s_%s" % [stat_key(), stat])) if world else 0
+
+
+func get_max_health() -> int:
+	return data.max_health + _stat_bonus("health")
+
+
+func get_attack_damage() -> int:
+	return data.attack_damage + _stat_bonus("damage") if data.attack_damage > 0 else 0
+
+
+func get_armor() -> int:
+	return data.armor + _stat_bonus("armor")
+
+
+## Re-reads bonuses after research: a higher max health also heals by the
+## difference, so upgrades help units already in the field.
+func refresh_stats() -> void:
+	var new_max := get_max_health()
+	if new_max > _known_max_health and not is_dead:
+		health += new_max - _known_max_health
+	_known_max_health = new_max
+	health = mini(health, new_max)
+	_bar.queue_redraw()
+
+
 ## Applies a hit of `amount` (armour reduces it, minimum 1). Returns the
 ## damage dealt; 0 if already dead. Dying happens here, exactly once.
 func take_damage(amount: int, source: Unit = null) -> int:
 	if is_dead or amount <= 0:
 		return 0
-	var dealt := maxi(amount - data.armor, 1)
+	var dealt := maxi(amount - get_armor(), 1)
 	health = maxi(health - dealt, 0)
-	health_changed.emit(self, health, data.max_health)
+	health_changed.emit(self, health, get_max_health())
 	_bar.queue_redraw()
 	if health == 0:
 		die()
@@ -170,9 +204,9 @@ func _on_death() -> void:
 
 
 func _draw_health_bar() -> void:
-	if is_dead or (health >= data.max_health and not _selected):
+	if is_dead or (health >= get_max_health() and not _selected):
 		return
-	var ratio := float(health) / data.max_health
+	var ratio := float(health) / get_max_health()
 	var w := 16.0
 	var y := -26.0
 	_bar.draw_rect(Rect2(-w / 2 - 1, y - 1, w + 2, 4), Color(0.08, 0.06, 0.04, 0.9))
@@ -268,7 +302,7 @@ func get_status_text() -> String:
 
 
 func health_text() -> String:
-	return " · HP %d/%d" % [health, data.max_health]
+	return " · HP %d/%d" % [health, get_max_health()]
 
 
 func face_towards(world_pos: Vector2) -> void:

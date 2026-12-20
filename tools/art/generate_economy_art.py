@@ -290,6 +290,48 @@ def build_carry(name, tones):
     img.save(OUT_UNITS / name)
 
 
+def build_academy():
+    """2x2 Academy: stone hall with a slim tower, slate roof, blue-gold
+    banner of learning, lectern books at the door."""
+    from generate_settlement_art import GOLD, timber_tex, PLASTER_L, PLASTER_R
+    rng = random.Random(87)
+    W, H, OX, OY = 148, 150, 74, 82
+    c = IsoCanvas(W, H, OX, OY)
+    x0, y0, x1, y1 = 0.3, 0.3, 1.7, 1.7
+    c.box_faces(x0, y0, x1, y1, 0, 4, stone_tex(STONE_L, rng, 6, 4), stone_tex(STONE_R, rng, 6, 4))
+    left = overlay(stone_tex(STONE_L, rng, 7, 5), [
+        (18, 0, 27, 14, door(rgb("#5a3d26"), rgb("#3e2a1a"), STONE_L[0], GOLD[2])),
+        (5, 7, 11, 15, window(STONE_L[0], rgb("#3a5a7a"))), (33, 7, 39, 15, window(STONE_L[0], rgb("#3a5a7a"))),
+    ])
+    right = overlay(stone_tex(STONE_R, rng, 7, 5), [(14, 7, 20, 15, window(STONE_R[0], rgb("#2e4a66")))])
+    c.box_faces(x0, y0, x1, y1, 4, 24, left, right)
+    gable = lambda s, t, la, lb: STONE_R[0] if t < 2 else STONE_R[2]
+    gable_roof_x(c, x0, x1, y0, y1, 24, 44, shingle_tex(pal("#24303a", "#34444f", "#45566a", "#5f748a")),
+                 shingle_tex(pal("#1c262f", "#2a3740", "#384756", "#4b5d70")), gable, rgb("#1c262f"), eave=0.12)
+    # slim tower on the back corner, timber top, pointed slate roof
+    tx0, ty0, tx1, ty1 = 0.25, 0.25, 0.75, 0.75
+    c.box_faces(tx0, ty0, tx1, ty1, 24, 56, stone_tex(STONE_L, rng, 5, 4), stone_tex(STONE_R, rng, 5, 4))
+    c.box_faces(tx0, ty0, tx1, ty1, 56, 66, timber_tex(PLASTER_L, rgb("#5a3d26"), posts=8, brace=False),
+                timber_tex(PLASTER_R, rgb("#432d1c"), posts=8, brace=False))
+    apex = c.P((tx0 + tx1) / 2, (ty0 + ty1) / 2, 84)
+    for (a0, a1, col) in ((c.P(tx0 - 0.05, ty1 + 0.05, 66), c.P(tx1 + 0.05, ty1 + 0.05, 66), rgb("#45566a")),
+                          (c.P(tx1 + 0.05, ty1 + 0.05, 66), c.P(tx1 + 0.05, ty0 - 0.05, 66), rgb("#2a3740"))):
+        o = a0
+        c.face(o, _sub(a1, o), _sub(apex, o), lambda s, t, la, lb, col=col: col, tri=True)
+    # banner: deep blue with a gold book
+    top = (int(apex[0]), int(apex[1]))
+    for y in range(top[1] - 12, top[1] + 1):
+        c.px[top[0], y] = rgb("#432d1c") + (255,)
+    for y in range(top[1] - 11, top[1] - 3):
+        for x in range(top[0] + 1, top[0] + 7):
+            c.px[x, y] = (GOLD[1] if x == top[0] + 6 or y == top[1] - 11 else rgb("#2a4a7a")) + (255,)
+    for (dx, dy) in ((3, -8), (4, -8), (3, -7), (4, -7)):
+        c.px[top[0] + dx, top[1] + dy] = GOLD[2] + (255,)
+    wall_shadow(c, x1, y0 + 0.1, y1)
+    c.img.save(OUT_BUILD / "academy.png")
+    return c.img.size, (OX, OY + 32)
+
+
 if __name__ == "__main__":
     print("warehouse", build_warehouse())
     print("house", build_house())
@@ -301,4 +343,5 @@ if __name__ == "__main__":
     build_population_icon()
     build_carry("carry_stone.png", [STONE[1], STONE[3], STONE[5]])
     build_carry("carry_food.png", pal("#8a7448", "#c4ad7c", "#e0cc9c"))
+    print("academy", build_academy())
     print("done")

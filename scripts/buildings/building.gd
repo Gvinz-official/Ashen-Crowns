@@ -14,6 +14,8 @@ signal constructed(building: Building)
 signal unit_trained(building: Building, unit: Unit)
 ## The training queue changed (added, removed, started, finished).
 signal queue_changed(building: Building)
+## Research started, was cancelled or completed.
+signal research_changed(building: Building)
 
 const MAX_QUEUE := 5
 
@@ -49,6 +51,10 @@ var has_rally_point: bool = false
 var rally_point: Vector2
 
 static var _unit_data_cache: Dictionary = {}   # PackedScene -> UnitData
+
+## Technology being researched here (one at a time), and its progress.
+var research: TechData
+var research_progress: float = 0.0
 
 
 func setup(center: Vector2i, ledger: ResourceLedger, world: WorldMap = null,
@@ -121,11 +127,80 @@ func get_status_text() -> String:
 		parts.append("Хранилище: +%d каждого ресурса" % data.storage_capacity)
 	if data.population_capacity > 0:
 		parts.append("Жильё: +%d мест" % data.population_capacity)
+	if research != null:
+		parts.insert(0, "Исследование: %s %d%%" % [research.display_name, roundi(get_research_ratio() * 100.0)])
 	if not queue.is_empty():
 		var unit := unit_data_of(queue[0])
 		parts.insert(0, ("Ждёт свободного жилья: %s" if waiting_for_housing else "Обучение: %s %d%%")
 			% ([unit.display_name] if waiting_for_housing else [unit.display_name, roundi(get_train_ratio() * 100.0)]))
 	return " · ".join(parts)
+
+
+# --- Research -------------------------------------------------------------------
+
+func get_progression() -> Progression:
+	return _world.get_progression(team) if _world else null
+
+
+## Technologies (and era advances) researched in this type of building.
+func get_researches() -> Array[TechData]:
+	var p := get_progression()
+	return p.techs_for(data) if p and is_constructed else ([] as Array[TechData])
+
+
+func can_research() -> bool:
+	return not get_researches().is_empty()
+
+
+func get_research_error(tech: TechData) -> String:
+	if not is_constructed:
+		return "Здание ещё строится"
+	if research != null:
+		return "Уже идёт исследование: %s" % research.display_name
+	var p := get_progression()
+	return p.get_research_error(tech, _world, _ledger) if p else "Нет исследований"
+
+
+## Pays and starts `tech`. Returns "" or the reason it cannot start.
+func start_research(tech: TechData) -> String:
+	var error := get_research_error(tech)
+	if error != "" or not _ledger.try_spend(tech.cost):
+		return error if error != "" else "Не хватает ресурсов"
+	research = tech
+	research_progress = 0.0
+	get_progression().mark_started(tech, self)
+	research_changed.emit(self)
+	return ""
+
+
+## Stops the current research and refunds its full cost.
+func cancel_research() -> bool:
+	if research == null:
+		return false
+	for type: int in research.cost:
+		_ledger.refund(type, research.cost[type])
+	get_progression().mark_cancelled(research)
+	research = null
+	research_progress = 0.0
+	research_changed.emit(self)
+	return true
+
+
+func get_research_ratio() -> float:
+	return clampf(research_progress / maxf(research.research_time, 0.01), 0.0, 1.0) if research else 0.0
+
+
+func _process_research(delta: float) -> void:
+	if research == null or not is_constructed:
+		return
+	research_progress += delta
+	if research_progress < research.research_time:
+		return
+	var done := research
+	research = null
+	research_progress = 0.0
+	get_progression().complete(done)
+	research_changed.emit(self)
 
 
 # --- Training -------------------------------------------------------------------
@@ -199,6 +274,7 @@ func _queued_population() -> int:
 
 
 func _process(delta: float) -> void:
+	_process_research(delta)
 	if queue.is_empty() or not is_constructed or _world == null:
 		return
 	var unit_data := unit_data_of(queue[0])

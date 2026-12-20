@@ -14,6 +14,9 @@ signal command_requested(command: StringName)
 signal train_requested(building: Building, scene: PackedScene)
 ## Cancel queue entry `index` of `building` (click on a queue slot).
 signal cancel_training_requested(building: Building, index: int)
+## Start researching `tech` in `building`.
+signal research_requested(building: Building, tech: TechData)
+signal cancel_research_requested(building: Building)
 
 ## Command buttons for selected soldiers: [id, label, tooltip].
 const COMMANDS := [
@@ -56,6 +59,11 @@ var _world: WorldMap
 var _camera: RTSCamera
 ## Building whose production panel is shown, and the scene list behind it.
 var _trainer: Building
+var _research_buttons: Array[Button] = []
+var _research_techs: Array[TechData] = []
+var _era: int = 1
+## Game time (paused time excluded) shown next to the era.
+var game_time: float = 0.0
 var _train_buttons: Array[Button] = []
 var _queue_buttons: Array[Button] = []
 static var _icon_cache: Dictionary = {}
@@ -79,6 +87,13 @@ static var _icon_cache: Dictionary = {}
 @onready var _queue_row: HBoxContainer = %QueueRow
 @onready var _queue_label: Label = %QueueLabel
 @onready var _train_progress: ProgressBar = %TrainProgress
+@onready var _research_flow: HFlowContainer = %ResearchFlow
+@onready var _research_status: HBoxContainer = %ResearchStatus
+@onready var _research_label: Label = %ResearchLabel
+@onready var _research_progress: ProgressBar = %ResearchProgress
+@onready var _cancel_research_button: Button = %CancelResearchButton
+@onready var _era_label: Label = %EraLabel
+@onready var _train_column: Array[Control] = [%TrainRow, %QueueLabel, %QueueRow, %TrainProgress]
 
 
 func _ready() -> void:
@@ -97,6 +112,14 @@ func _ready() -> void:
 	bar_fill.bg_color = Color(0.85, 0.7, 0.35)
 	_train_progress.add_theme_stylebox_override(&"background", bar_bg)
 	_train_progress.add_theme_stylebox_override(&"fill", bar_fill)
+	_research_progress.add_theme_stylebox_override(&"background", bar_bg)
+	var research_fill := StyleBoxFlat.new()
+	research_fill.bg_color = Color(0.45, 0.62, 0.9)
+	_research_progress.add_theme_stylebox_override(&"fill", research_fill)
+	_style_button(_cancel_research_button)
+	_cancel_research_button.pressed.connect(func() -> void:
+		if is_instance_valid(_trainer):
+			cancel_research_requested.emit(_trainer))
 	for c in COMMANDS:
 		var button := Button.new()
 		button.text = c[1]
@@ -276,9 +299,10 @@ func get_queue_button(index: int) -> Button:
 
 func _refresh_production() -> void:
 	var trainer: Building = null
-	if _selection.size() == 1 and _selection[0] is Building and (_selection[0] as Building).can_train() \
-			and (_selection[0] as Building).team == Unit.PLAYER_TEAM:
-		trainer = _selection[0]
+	if _selection.size() == 1 and _selection[0] is Building and (_selection[0] as Building).team == Unit.PLAYER_TEAM:
+		var b := _selection[0] as Building
+		if b.can_train() or b.can_research():
+			trainer = b
 	_production_bar.visible = trainer != null
 	if trainer == null:
 		_trainer = null
@@ -286,6 +310,12 @@ func _refresh_production() -> void:
 	if trainer != _trainer:
 		_trainer = trainer
 		_build_train_buttons()
+		_build_research_buttons()
+	_refresh_research()
+	for c in _train_column:
+		c.visible = _trainer.can_train()
+	if not _trainer.can_train():
+		return
 	for i in _train_buttons.size():
 		var scene: PackedScene = _trainer.data.trains[i]
 		var unit := Building.unit_data_of(scene)
@@ -345,6 +375,49 @@ func _build_train_buttons() -> void:
 		_queue_buttons.append(slot)
 
 
+func _build_research_buttons() -> void:
+	for b in _research_buttons:
+		b.queue_free()
+	_research_buttons.clear()
+	_research_techs = _trainer.get_researches()
+	for tech in _research_techs:
+		var button := Button.new()
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(128, 40)
+		button.text = "%s\n%s" % [tech.display_name, _format_cost(tech.cost)]
+		_style_button(button)
+		button.add_theme_font_size_override(&"font_size", 11)
+		var target := _trainer
+		button.pressed.connect(func() -> void: research_requested.emit(target, tech))
+		_research_flow.add_child(button)
+		_research_buttons.append(button)
+
+
+## Research buttons: researched ones hidden, locked ones disabled with the
+## reason in the tooltip (next era shown so the player can plan).
+func _refresh_research() -> void:
+	var progression := _trainer.get_progression()
+	for i in _research_buttons.size():
+		var tech := _research_techs[i]
+		var button := _research_buttons[i]
+		var done := progression.is_researched(tech)
+		button.visible = not done and tech.era <= progression.era + 1 \
+			and not (tech.advances_to_era > 0 and progression.era >= tech.advances_to_era)
+		var error := _trainer.get_research_error(tech)
+		button.disabled = error != ""
+		button.tooltip_text = tech.description + ("" if error == "" else "\n" + error)
+	_research_flow.visible = not _research_buttons.is_empty()
+	_research_status.visible = not _research_buttons.is_empty()
+	_research_progress.visible = _trainer.research != null
+	_cancel_research_button.visible = _trainer.research != null
+	if _trainer.research:
+		_research_label.text = "Исследование: %s" % _trainer.research.display_name
+		_research_progress.value = _trainer.get_research_ratio()
+	else:
+		_research_label.text = "Выберите исследование" if _research_buttons.any(func(b: Button) -> bool: return b.visible) \
+			else "Все исследования эпохи изучены"
+
+
 ## First frame of the unit's sprite sheet as a button icon.
 static func _unit_icon(scene: PackedScene) -> Texture2D:
 	if _icon_cache.has(scene):
@@ -385,13 +458,38 @@ func show_unit_message(_unit: Unit, text: String) -> void:
 	show_message(text)
 
 
+func set_era(era: int) -> void:
+	_era = era
+	_refresh_era()
+
+
+func get_era_text() -> String:
+	return _era_label.text
+
+
+func _refresh_era() -> void:
+	var t := int(game_time)
+	_era_label.text = "%s  ·  %02d:%02d" % [Progression.era_name(_era), t / 60, t % 60]
+
+
+func get_research_button(index: int) -> Button:
+	return _research_buttons[index]
+
+
+func get_research_techs() -> Array[TechData]:
+	return _research_techs
+
+
 func _process(delta: float) -> void:
+	if not get_tree().paused:
+		game_time += delta
 	_refresh_timer += delta
 	if _refresh_timer >= INFO_REFRESH_INTERVAL:
 		_refresh_timer = 0.0
 		_refresh_info()
 		_refresh_selection()
 		_refresh_build_buttons()
+		_refresh_era()
 
 
 func _refresh_info() -> void:

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="TechData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/tech_data.gd" id="1_script"]
+[ext_resource type="Resource" path="res://data/buildings/town_hall.tres" id="2_building"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Эпоха Возрождения"
+description = "Переход во вторую эпоху: производство и инфраструктура."
+era = 1
+cost = Dictionary[int, int]({0: 150, 1: 80, 3: 100})
+research_time = 30.0
+research_building = ExtResource("2_building")
+advances_to_era = 2
+required_era_techs = 2

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="TechData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/tech_data.gd" id="1_script"]
+[ext_resource type="Resource" path="res://data/buildings/town_hall.tres" id="2_building"]
+[ext_resource type="Resource" path="res://data/buildings/barracks.tres" id="3_req"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Железный век"
+description = "Переход в третью эпоху: инструменты, броня и новые войска."
+era = 2
+cost = Dictionary[int, int]({1: 150, 2: 100, 3: 150})
+research_time = 45.0
+research_building = ExtResource("2_building")
+required_buildings = Array[Resource]([ExtResource("3_req")])
+advances_to_era = 3
+required_era_techs = 2

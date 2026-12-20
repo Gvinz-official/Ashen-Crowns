@@ -48,6 +48,14 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 8
 
+[node name="EraLabel" type="Label" parent="TopBar/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Текущая эпоха и игровое время"
+mouse_filter = 1
+theme_override_colors/font_color = Color(0.86, 0.72, 0.42, 1)
+text = "Поселенцы"
+
 [node name="Spacer" type="Control" parent="TopBar/Row"]
 layout_mode = 2
 size_flags_horizontal = 3
@@ -137,7 +145,7 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -446.0
+offset_left = -552.0
 offset_top = -120.0
 offset_right = -8.0
 offset_bottom = -42.0
@@ -158,8 +166,8 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -340.0
-offset_top = -150.0
+offset_left = -420.0
+offset_top = -240.0
 offset_right = -8.0
 offset_bottom = -42.0
 grow_horizontal = 0
@@ -188,6 +196,38 @@ layout_mode = 2
 theme_override_constants/separation = 4
 
 [node name="TrainProgress" type="ProgressBar" parent="ProductionBar/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 6)
+layout_mode = 2
+max_value = 1.0
+show_percentage = false
+
+[node name="ResearchFlow" type="HFlowContainer" parent="ProductionBar/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/h_separation = 4
+theme_override_constants/v_separation = 4
+
+[node name="ResearchStatus" type="HBoxContainer" parent="ProductionBar/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ResearchLabel" type="Label" parent="ProductionBar/Column/ResearchStatus"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.72, 0.66, 0.56, 1)
+theme_override_font_sizes/font_size = 12
+text = "Исследований нет"
+
+[node name="CancelResearchButton" type="Button" parent="ProductionBar/Column/ResearchStatus"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+tooltip_text = "Отменить исследование (ресурсы вернутся)"
+text = "Отмена"
+
+[node name="ResearchProgress" type="ProgressBar" parent="ProductionBar/Column"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 6)
 layout_mode = 2

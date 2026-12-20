@@ -299,13 +299,33 @@ func get_population_capacity(team: int = Unit.PLAYER_TEAM) -> int:
 	return total
 
 
-## Sum of storage for `type` over the finished buildings of `team`.
+## Sum of storage for `type` over the finished buildings of `team`,
+## including technology bonuses.
 func get_storage_capacity(type: ResourceType.Type, team: int = Unit.PLAYER_TEAM) -> int:
 	var total := 0
 	for b in _buildings:
 		if b.team == team and b.accepts(type):
 			total += b.data.storage_capacity
-	return total
+	return roundi(total * (1.0 + bonus(team, "storage")))
+
+
+# --- Progression (eras and technologies per team) ------------------------------
+
+var _progressions: Dictionary = {}   # team -> Progression
+
+
+func register_progression(progression: Progression) -> void:
+	_progressions[progression.team] = progression
+
+
+func get_progression(team: int) -> Progression:
+	return _progressions.get(team)
+
+
+## Technology bonus `key` of `team` (0 if the team researches nothing).
+func bonus(team: int, key: String) -> float:
+	var p: Progression = _progressions.get(team)
+	return p.bonus(key) if p else 0.0
 
 
 ## Spawns a unit; `team` overrides the scene's team when given (>= 0).

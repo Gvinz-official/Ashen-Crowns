@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="TechData" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/tech_data.gd" id="1_script"]
+[ext_resource type="Resource" path="res://data/buildings/academy.tres" id="2_building"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Строевая подготовка"
+description = "Мечники получают +30 к здоровью."
+era = 2
+cost = Dictionary[int, int]({3: 60, 2: 40})
+research_time = 40.0
+research_building = ExtResource("2_building")
+effects = Dictionary[String, float]({"swordsman_health": 30.0})

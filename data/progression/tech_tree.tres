@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="TechTree" format=3]
+
+[ext_resource type="Script" path="res://scripts/progression/tech_tree.gd" id="1_script"]
+[ext_resource type="Resource" path="res://data/progression/techs/axes.tres" id="2_t"]
+[ext_resource type="Resource" path="res://data/progression/techs/crop_rotation.tres" id="3_t"]
+[ext_resource type="Resource" path="res://data/progression/techs/picks.tres" id="4_t"]
+[ext_resource type="Resource" path="res://data/progression/techs/era_renaissance.tres" id="5_t"]
+[ext_resource type="Resource" path="res://data/progression/techs/granaries.tres" id="6_t"]
+[ext_resource type="Resource" path="res://data/progression/techs/carts.tres" id="7_t"]
+[ext_resource type="Resource" path="res://data/progression/techs/drill.tres" id="8_t"]
+[ext_resource type="Resource" path="res://data/progression/techs/era_iron.tres" id="9_t"]
+[ext_resource type="Resource" path="res://data/progression/techs/tempered_blades.tres" id="10_t"]
+[ext_resource type="Resource" path="res://data/progression/techs/chainmail.tres" id="11_t"]
+
+[resource]
+script = ExtResource("1_script")
+techs = Array[Resource]([ExtResource("2_t"), ExtResource("3_t"), ExtResource("4_t"), ExtResource("5_t"), ExtResource("6_t"), ExtResource("7_t"), ExtResource("8_t"), ExtResource("9_t"), ExtResource("10_t"), ExtResource("11_t")])

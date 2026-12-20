@@ -5,6 +5,7 @@ extends Node
 
 const ECONOMY := preload("res://data/balance/economy.tres")
 const CATALOG := preload("res://data/buildings/catalog.tres")
+const TECH_TREE := preload("res://data/progression/tech_tree.tres")
 const WORKER_SCENE := preload("res://scenes/units/worker.tscn")
 const SWORDSMAN_SCENE := preload("res://scenes/units/swordsman.tscn")
 const BANDIT_SCENE := preload("res://scenes/units/bandit.tscn")
@@ -44,7 +45,8 @@ func _ready() -> void:
 	_ledger.capacity_changed.connect(_hud.set_resource_capacity)
 	_world.building_placed.connect(func(b: Building) -> void:
 		_update_storage_capacity()
-		b.unit_trained.connect(_on_unit_trained))
+		b.unit_trained.connect(_on_unit_trained)
+		b.research_changed.connect(_on_research_changed))
 	_world.building_completed.connect(func(_b: Building) -> void: _update_storage_capacity())
 	_world.building_removed.connect(func(_b: Building) -> void: _update_storage_capacity())
 	_selection.setup(_world)
@@ -53,6 +55,12 @@ func _ready() -> void:
 	_selection.notified.connect(_hud.show_message)
 	_hud.set_control_scheme(_selection.left_click_orders)
 
+	progression = Progression.new()
+	progression.name = "Progression"
+	progression.setup(Unit.PLAYER_TEAM, TECH_TREE)
+	add_child(progression)
+	_world.register_progression(progression)
+	progression.changed.connect(_on_progression_changed)
 	_spawn_starting_settlement()
 
 	_population.setup(_world, _ledger, ECONOMY, _spawn_inhabitant)
@@ -66,6 +74,9 @@ func _ready() -> void:
 	_hud.build_requested.connect(_placer.begin)
 	_hud.cancel_construction_requested.connect(_cancel_construction)
 	_hud.train_requested.connect(_on_train_requested)
+	_hud.research_requested.connect(_on_research_requested)
+	_hud.cancel_research_requested.connect(func(b: Building) -> void: b.cancel_research())
+	_hud.set_era(progression.era)
 	_hud.cancel_training_requested.connect(func(b: Building, i: int) -> void: b.cancel_training(i))
 	_placer.placement_started.connect(_hud.set_placing)
 	_placer.placement_ended.connect(func() -> void: _hud.set_placing(-1))
@@ -119,6 +130,8 @@ func _on_hud_command(command: StringName) -> void:
 
 
 var rival: AIController
+## The player's era and researched technologies.
+var progression: Progression
 ## false: no rival faction (tests of other systems run without it).
 @export var spawn_rival: bool = true
 
@@ -154,6 +167,32 @@ func _spawn_bandit_camp() -> void:
 	_world.clear_props_around(camp, 2)
 	for cell in _world.nav.walkable_cells_around(camp, BANDIT_COUNT):
 		_world.spawn_unit(BANDIT_SCENE, cell)
+
+
+## Research finished: storage and unit stats change, the player is told.
+func _on_progression_changed(p: Progression) -> void:
+	_update_storage_capacity()
+	for node in get_tree().get_nodes_in_group(&"player_units"):
+		(node as Unit).refresh_stats()
+	_hud.set_era(p.era)
+
+
+func _on_research_changed(building: Building) -> void:
+	if building.research == null and building.team == Unit.PLAYER_TEAM:
+		var last := _last_research.get(building) as TechData
+		if last and progression.is_researched(last):
+			_hud.show_message(("Новая эпоха: %s!" % Progression.era_name(last.advances_to_era))
+				if last.advances_to_era > 0 else "Изучено: %s" % last.display_name)
+	_last_research[building] = building.research
+
+
+var _last_research: Dictionary = {}
+
+
+func _on_research_requested(building: Building, tech: TechData) -> void:
+	var error := building.start_research(tech)
+	if error != "":
+		_hud.show_message(error)
 
 
 func _on_unit_trained(_building: Building, unit: Unit) -> void:

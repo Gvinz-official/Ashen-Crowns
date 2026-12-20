@@ -160,7 +160,7 @@ func _strike() -> void:
 	_swing = SWING_SECONDS
 	_anim_time = 0.0
 	play(&"attack")
-	target.take_damage(data.attack_damage, self)
+	target.take_damage(get_attack_damage(), self)
 	if target != null and target.is_dead:
 		_on_target_lost()
 

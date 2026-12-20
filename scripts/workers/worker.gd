@@ -27,6 +27,14 @@ const CARRY_TEXTURES := {
 	ResourceType.Type.FOOD: preload("res://assets/sprites/units/carry_food.png"),
 }
 
+## Technology effect that speeds up gathering of each resource.
+const GATHER_BONUS_KEYS := {
+	ResourceType.Type.WOOD: "gather_wood",
+	ResourceType.Type.STONE: "gather_stone",
+	ResourceType.Type.IRON: "gather_iron",
+	ResourceType.Type.FOOD: "gather_food",
+}
+
 var phase: Phase = Phase.IDLE
 var carried_type: ResourceType.Type = ResourceType.Type.WOOD
 var carried_amount: int = 0
@@ -57,7 +65,7 @@ func command_move(world_pos: Vector2) -> void:
 ## Player gather order on a gather source (tree, rock or farm).
 func command_gather(source: Node2D) -> void:
 	_cancel_task()
-	if data.carry_capacity <= 0:
+	if get_carry_capacity() <= 0:
 		notify("Этот юнит не умеет добывать")
 		return
 	_task_active = true
@@ -68,11 +76,16 @@ func command_gather(source: Node2D) -> void:
 		_target = source
 		_go_to_dropoff()   # deliver the other resource first, then start
 		return
-	if carried_amount >= data.carry_capacity:
+	if carried_amount >= get_carry_capacity():
 		_target = source
 		_go_to_dropoff()
 		return
 	_go_to_resource(source)
+
+
+## Resource units per trip, including technology bonuses.
+func get_carry_capacity() -> int:
+	return data.carry_capacity + roundi(world.bonus(team, "carry_capacity")) if world else data.carry_capacity
 
 
 ## Discards the carried load (used by the AI when its storage is full;
@@ -110,7 +123,7 @@ func command_build(site: Building) -> void:
 func get_status_text() -> String:
 	var load_text := ""
 	if carried_amount > 0:
-		load_text = " · несёт %d/%d %s" % [carried_amount, data.carry_capacity,
+		load_text = " · несёт %d/%d %s" % [carried_amount, get_carry_capacity(),
 			ResourceType.GENITIVE_NAMES[carried_type]]
 	match phase:
 		Phase.TO_RESOURCE:
@@ -270,7 +283,8 @@ func _start_gathering() -> void:
 		return
 	phase = Phase.GATHERING
 	_gather_timer = 0.0
-	_gather_interval = _target.get_gather_interval(data.gather_interval)
+	_gather_interval = _target.get_gather_interval(data.gather_interval) \
+		/ (1.0 + world.bonus(team, GATHER_BONUS_KEYS.get(_gather_type, "")))
 	var focus: Vector2 = _target.get_work_focus()
 	face_towards(focus)
 	play(&"work", 3.0 / _gather_interval)
@@ -288,7 +302,7 @@ func _update_gathering(delta: float) -> void:
 	if taken > 0:
 		carried_type = _gather_type
 		carried_amount += taken
-	if carried_amount >= data.carry_capacity:
+	if carried_amount >= get_carry_capacity():
 		_go_to_dropoff()
 	elif taken == 0 or _target.is_depleted():
 		_after_resource_lost()
