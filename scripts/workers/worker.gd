@@ -17,8 +17,9 @@ enum Phase { IDLE, TO_RESOURCE, GATHERING, TO_DROPOFF, TO_BUILD, BUILDING }
 const SEARCH_RADIUS := 10
 ## How many candidate resource nodes are path-checked before giving up.
 const MAX_RESOURCE_CANDIDATES := 6
-## Pixels a worker steps from its cell centre towards the resource.
-const GATHER_STEP_IN := 12.0
+## Distance (pixels) from the trunk/rock base where a worker stops to work.
+## The worker walks there smoothly as the last step of its path.
+const WORK_STAND_DISTANCE := 16.0
 const CARRY_TEXTURES := {
 	ResourceType.Type.WOOD: preload("res://assets/sprites/units/carry_logs.png"),
 	ResourceType.Type.STONE: preload("res://assets/sprites/units/carry_stone.png"),
@@ -164,6 +165,8 @@ func _go_to_resource(source: Node2D) -> void:
 	for candidate in candidates:
 		var path: Array[Vector2i] = candidate.find_work_path(world.nav, get_cell())
 		if follow_cell_path(path):
+			if candidate is ResourceNode:
+				_append_stand_point(world.cell_to_world(path[-1]), candidate.get_work_focus())
 			_target = candidate
 			if candidate is WorldProp:
 				_last_resource_cell = (candidate as WorldProp).cell
@@ -199,6 +202,15 @@ func _on_path_finished() -> void:
 			_start_building()
 		_:
 			play(&"idle")
+
+
+## Ends the path at WORK_STAND_DISTANCE from `focus` on the side the worker
+## arrives from, so it walks up to the trunk instead of stopping a cell away.
+func _append_stand_point(approach: Vector2, focus: Vector2) -> void:
+	var offset := approach - focus
+	if offset.length() <= WORK_STAND_DISTANCE:
+		return
+	append_path_point(focus + offset.normalized() * WORK_STAND_DISTANCE)
 
 
 ## A task's path got blocked with no detour: drop the task and report.
@@ -243,9 +255,6 @@ func _start_gathering() -> void:
 	_gather_timer = 0.0
 	_gather_interval = _target.get_gather_interval(data.gather_interval)
 	var focus: Vector2 = _target.get_work_focus()
-	if _target is ResourceNode:
-		# Step towards the trunk/rock so the worker visibly stands at it.
-		global_position = global_position.move_toward(focus, GATHER_STEP_IN)
 	face_towards(focus)
 	play(&"work", 3.0 / _gather_interval)
 

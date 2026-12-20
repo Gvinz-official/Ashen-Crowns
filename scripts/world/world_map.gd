@@ -22,7 +22,6 @@ const PROP_SCENES := {
 	&"rock_large": preload("res://scenes/world/props/rock_large.tscn"),
 	&"rock_small": preload("res://scenes/world/props/rock_small.tscn"),
 }
-const MARKER_TEXTURE := preload("res://assets/ui/move_marker.png")
 
 @export var map_size: Vector2i = Vector2i(48, 48)
 @export var map_seed: int = 1337
@@ -37,8 +36,6 @@ var _buildings: Array[Building] = []
 var _occupancy: Dictionary = {}          # Vector2i -> Building
 ## Reason of the last failed start_construction(), for the UI.
 var last_error: String = ""
-var _marker: Sprite2D
-var _marker_tween: Tween
 
 @onready var _terrain_root: Node2D = $Terrain
 @onready var _ground_fx: Node2D = $GroundFX
@@ -48,10 +45,6 @@ var _marker_tween: Tween
 
 
 func _ready() -> void:
-	_marker = Sprite2D.new()
-	_marker.texture = MARKER_TEXTURE
-	_marker.visible = false
-	_ground_fx.add_child(_marker)
 	build(TestMapGenerator.new(map_size, map_seed).generate())
 
 
@@ -357,12 +350,21 @@ func pick_resource(world_pos: Vector2) -> ResourceNode:
 	return best if best != null else get_resource_at(near)
 
 
-func show_move_marker(world_pos: Vector2) -> void:
-	if _marker_tween:
-		_marker_tween.kill()
-	_marker.position = world_pos
-	_marker.visible = true
-	_marker.modulate.a = 1.0
-	_marker_tween = create_tween()
-	_marker_tween.tween_property(_marker, "modulate:a", 0.0, 0.6)
-	_marker_tween.tween_callback(_marker.hide)
+## Dota-style click feedback at `world_pos` (see ClickIndicator.Kind).
+func show_click_marker(world_pos: Vector2, kind: ClickIndicator.Kind = ClickIndicator.Kind.MOVE) -> void:
+	var marker := ClickIndicator.new()
+	marker.kind = kind
+	marker.position = world_pos
+	_ground_fx.add_child(marker)
+
+
+## Brief highlight pulse on the object an order targets (tree, building).
+func flash_target(target: CanvasItem) -> void:
+	if target == null:
+		return
+	# modulate (not self_modulate) so child sprites light up too; restore the
+	# previous value (selected buildings are tinted).
+	var base := target.modulate
+	var tween := target.create_tween()
+	tween.tween_property(target, "modulate", base * Color(1.5, 1.45, 1.1), 0.08)
+	tween.tween_property(target, "modulate", base, 0.25)

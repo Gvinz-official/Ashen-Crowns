@@ -27,6 +27,9 @@ var _anim: StringName = &"idle"
 var _anim_time: float = 0.0
 var _anim_fps_override: float = 0.0
 var _facing_back: bool = false
+var _cell: Vector2i = Vector2i.ZERO
+## True when the last path point is a free spot (see append_path_point).
+var _free_tail: bool = false
 
 @onready var _sprite: Sprite2D = $Sprite
 @onready var _ring: Sprite2D = $SelectionRing
@@ -34,6 +37,7 @@ var _facing_back: bool = false
 
 func _ready() -> void:
 	add_to_group(&"units")
+	_cell = world.world_to_cell(global_position) if world else Vector2i.ZERO
 	_apply_frame()
 
 
@@ -45,8 +49,10 @@ func get_display_name() -> String:
 	return data.display_name
 
 
+## The unit's logical cell: the last path cell it reached. Visual offsets
+## (e.g. a worker stepping up to a trunk) never move it into a blocked cell.
 func get_cell() -> Vector2i:
-	return world.world_to_cell(global_position)
+	return _cell
 
 
 func set_selected(selected: bool) -> void:
@@ -89,12 +95,22 @@ func follow_cell_path(cells: Array[Vector2i]) -> bool:
 	for c in cells:
 		_path.append(world.cell_to_world(c))
 	_path_index = 0
+	_free_tail = false
 	return true
+
+
+## Adds a final free-standing point after the cell path (e.g. a spot next
+## to a trunk). It may lie inside a blocked cell's diamond, so it is not
+## re-validated and does not change the unit's logical cell.
+func append_path_point(point: Vector2) -> void:
+	_path.append(point)
+	_free_tail = true
 
 
 func stop_moving() -> void:
 	_path = PackedVector2Array()
 	_path_index = 0
+	_free_tail = false
 
 
 func notify(text: String) -> void:
@@ -135,12 +151,15 @@ func _step_along_path(delta: float) -> void:
 	while remaining > 0.0 and _path_index < _path.size():
 		var target := _path[_path_index]
 		# The map changed under the path (e.g. a new building): re-plan once.
-		if not world.nav.is_walkable(world.world_to_cell(target)) and not _replan():
+		var is_free_tail := _free_tail and _path_index == _path.size() - 1
+		if not is_free_tail and not world.nav.is_walkable(world.world_to_cell(target)) and not _replan():
 			return
 		var to_target := target - global_position
 		var dist := to_target.length()
 		if dist <= ARRIVE_DISTANCE:
 			global_position = target
+			if not is_free_tail:
+				_cell = world.world_to_cell(target)
 			_path_index += 1
 			continue
 		face_towards(target)
@@ -157,7 +176,8 @@ func _step_along_path(delta: float) -> void:
 ## Re-plans from the current cell to the path's destination. On failure
 ## the unit stops and reports it; returns false in that case.
 func _replan() -> bool:
-	var goal := world.world_to_cell(_path[_path.size() - 1])
+	var tail_index := _path.size() - (2 if _free_tail and _path.size() > 1 else 1)
+	var goal := world.world_to_cell(_path[tail_index])
 	var path := world.nav.find_path(get_cell(), goal)
 	if path.is_empty():
 		stop_moving()

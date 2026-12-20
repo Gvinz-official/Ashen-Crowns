@@ -294,6 +294,67 @@ def door(wood, dark, frame, handle):
     return f
 
 
+def draw_board(c, a, b, color, thickness=2):
+    """Pixel line from a to b, `thickness` px tall (barge boards, ridges)."""
+    n = int(max(abs(b[0] - a[0]), abs(b[1] - a[1]))) + 1
+    for i in range(n + 1):
+        t = i / max(n, 1)
+        x = int(a[0] + (b[0] - a[0]) * t)
+        y = int(a[1] + (b[1] - a[1]) * t)
+        for k in range(thickness):
+            if 0 <= x < c.w and 0 <= y + k < c.h:
+                c.px[x, y + k] = color + (255,)
+
+
+# Gable roofs over a wall box [x0,x1] x [y0,y1] (wall extents, in cells).
+# `eave` is the overhang on the sloped sides, `gable_over` the (small)
+# overhang at the gable ends; a dark barge board closes the visible gable
+# so no roof edge sticks out past the wall.
+
+def gable_roof_x(c, x0, x1, y0, y1, zt, zr, front_tex, back_tex, gable_tex,
+                 board, eave=0.15, gable_over=0.04):
+    """Ridge along x. Front plane faces +y (lower-left), gable end on x1."""
+    ym = (y0 + y1) / 2
+    xa, xb, ya, yb = x0 - gable_over, x1 + gable_over, y0 - eave, y1 + eave
+    o = c.P(xa, ya, zt)
+    c.face(o, _sub(c.P(xb, ya, zt), o), _sub(c.P(xa, ym, zr), o), back_tex)
+    g0 = c.P(x1, yb, zt)
+    c.face(g0, _sub(c.P(x1, ya, zt), g0), _sub(c.P(x1, ym, zr), g0), gable_tex, tri=True)
+    o = c.P(xa, yb, zt)
+    c.face(o, _sub(c.P(xb, yb, zt), o), _sub(c.P(xa, ym, zr), o), front_tex)
+    draw_board(c, c.P(xb, yb, zt), c.P(xb, ym, zr), board)
+    draw_board(c, c.P(xb, ym, zr), c.P(xb, ya, zt), board)
+
+
+def gable_roof_y(c, x0, x1, y0, y1, zt, zr, front_tex, back_tex, gable_tex,
+                 board, eave=0.15, gable_over=0.04):
+    """Ridge along y. Front plane faces +x (lower-right), gable end on y1."""
+    xm = (x0 + x1) / 2
+    xa, xb, ya, yb = x0 - eave, x1 + eave, y0 - gable_over, y1 + gable_over
+    o = c.P(xa, yb, zt)
+    c.face(o, _sub(c.P(xa, ya, zt), o), _sub(c.P(xm, yb, zr), o), back_tex)
+    g0 = c.P(xa, y1, zt)
+    c.face(g0, _sub(c.P(xb, y1, zt), g0), _sub(c.P(xm, y1, zr), g0), gable_tex, tri=True)
+    o = c.P(xb, yb, zt)
+    c.face(o, _sub(c.P(xb, ya, zt), o), _sub(c.P(xm, yb, zr), o), front_tex)
+    draw_board(c, c.P(xa, yb, zt), c.P(xm, yb, zr), board)
+    draw_board(c, c.P(xm, yb, zr), c.P(xb, yb, zt), board)
+
+
+def wall_shadow(c, x1, y0, y1, depth=0.32):
+    """Ground shadow cast to the +x side, starting right at the wall x1."""
+    for y in range(c.h):
+        for x in range(c.w):
+            if c.px[x, y][3] != 0:
+                continue
+            sx, sy = x + 0.5 - c.ox, y + 0.5 - c.oy
+            gx = (sx / 32 + sy / 16) / 2
+            gy = (sy / 16 - sx / 32) / 2
+            # slanted far edge: longer shadow towards +y (light from top-left)
+            if x1 <= gx < x1 + depth * (0.6 + 0.4 * (gy - y0) / max(y1 - y0, 0.01)) and y0 <= gy < y1:
+                c.px[x, y] = SHADOW
+
+
 STONE_L = pal("#5f5b54", "#9a958a", "#8b867b", "#a8a396")
 STONE_R = pal("#47443f", "#77736a", "#6c685f", "#827e74")
 PLASTER_L, PLASTER_R = rgb("#d8c9a3"), rgb("#b09f7c")
@@ -335,31 +396,19 @@ def build_town_hall():
         (20, 6, 27, 15, window(BEAM_R, GLASS)), (46, 6, 53, 15, window(BEAM_R, GLASS)),
     ])
     c.box_faces(0.38, 0.38, 2.62, 2.62, 28, 50, uf_l, uf_r)
-    # gable roof, ridge along x
-    e, zt, zr = 0.16, 50, 88
-    x0, x1, y0, y1, ym = 0.38 - e, 2.62 + e, 0.38 - e, 2.62 + e, 1.5
-    # back plane (mostly hidden), then gable wall triangle, then front plane
-    o = c.P(x0, y0, zt)
-    c.face(o, _sub(c.P(x1, y0, zt), o), _sub(c.P(x0, ym, zr), o), shingle_tex(ROOF_B))
-    # gable triangle on the wall plane x = 2.62
-    g0 = c.P(2.62, 2.62, 50)
-    gx = _sub(c.P(2.62, 0.38, 50), g0)
-    gtip = _sub(c.P(2.62, ym, zr - 3), g0)
-    gable = overlay(timber_tex(PLASTER_R, BEAM_R, posts=14, brace=False), [])
-    c.face(g0, gx, gtip, lambda s, t, la, lb: BEAM_R if t < 2 else gable(s, t, la, lb), tri=True)
-    # roof front plane (towards +y) and barge edge on the gable side
-    o = c.P(x0, y1, zt)
-    c.face(o, _sub(c.P(x1, y1, zt), o), _sub(c.P(x0, ym, zr), o), shingle_tex(ROOF_F))
-    # gable-side roof edge (front half) drawn as a dark board
-    o = c.P(x1, y1, zt)
-    b = _sub(c.P(x1, ym, zr), o)
-    c.face(o, (2, -1), b, flat(ROOF_F[0]))
+    # gable roof, ridge along x; gable end on the right wall (x = 2.62)
+    zt, zr, ym = 50, 88, 1.5
+    gable = timber_tex(PLASTER_R, BEAM_R, posts=14, brace=False)
+    gable_roof_x(c, 0.38, 2.62, 0.38, 2.62, zt, zr, shingle_tex(ROOF_F), shingle_tex(ROOF_B),
+                 lambda s, t, la, lb: BEAM_R if t < 2 else gable(s, t, la, lb),
+                 ROOF_F[0], eave=0.16)
+    x1 = 2.62
     # chimney on the front roof plane
     cx0, cy0 = 0.75, 1.62
     c.box_faces(cx0, cy0, cx0 + 0.28, cy0 + 0.28, 74, 98, stone_tex(STONE_L, rng, 5, 4),
                 stone_tex(STONE_R, rng, 5, 4), flat(rgb("#2a2624")))
     # banner pole at the gable end + Esterval banner
-    top = c.P(x1 - 0.05, ym, zr)
+    top = c.P(x1 - 0.06, ym, zr)
     px = c.px
     tx, ty = int(top[0]), int(top[1])
     for y in range(ty - 26, ty + 1):
@@ -504,7 +553,6 @@ if __name__ == "__main__":
     print("town_hall", build_town_hall())
     print("tree_stump", build_stump())
     build_selection_ring()
-    build_move_marker()
     build_wood_icon()
     build_carry_logs()
     print("done")

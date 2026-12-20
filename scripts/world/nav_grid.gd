@@ -6,6 +6,8 @@ extends RefCounted
 ## Upper bound on path queries when searching an approach cell, so a
 ## blocked target can never cause an expensive or endless search.
 const MAX_APPROACH_QUERIES := 12
+## How many rings a group move order may spread over.
+const MAX_GROUP_RADIUS := 6
 const NEIGHBORS_8: Array[Vector2i] = [
 	Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1),
 	Vector2i(1, 1), Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1),
@@ -85,3 +87,22 @@ func nearest_walkable(cell: Vector2i, max_radius: int) -> Vector2i:
 		if best != Vector2i(-1, -1):
 			return best
 	return Vector2i(-1, -1)
+
+
+## Up to `count` walkable cells around `cell`, nearest first (the cell
+## itself first if walkable). Searches at most MAX_GROUP_RADIUS rings.
+func walkable_cells_around(cell: Vector2i, count: int) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	for r in range(0, MAX_GROUP_RADIUS + 1):
+		var ring: Array[Vector2i] = []
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				if maxi(absi(dx), absi(dy)) == r and is_walkable(cell + Vector2i(dx, dy)):
+					ring.append(cell + Vector2i(dx, dy))
+		ring.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+			return Vector2(a - cell).length_squared() < Vector2(b - cell).length_squared())
+		for c in ring:
+			result.append(c)
+			if result.size() >= count:
+				return result
+	return result

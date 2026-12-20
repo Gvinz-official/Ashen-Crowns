@@ -39,6 +39,9 @@ func _ready() -> void:
 	_world.building_removed.connect(func(_b: Building) -> void: _update_storage_capacity())
 	_selection.setup(_world)
 	_selection.selection_changed.connect(_hud.show_selection)
+	_selection.scheme_changed.connect(_hud.set_control_scheme)
+	_selection.notified.connect(_hud.show_message)
+	_hud.set_control_scheme(_selection.left_click_orders)
 
 	_spawn_starting_settlement()
 
@@ -58,13 +61,15 @@ func _ready() -> void:
 	_placer.site_placed.connect(_on_site_placed)
 
 
-## A new site is built by the selected worker, if any.
+## A new site is built by the selected workers, if any.
 func _on_site_placed(site: Building) -> void:
-	var worker := _selection.get_selected() as Worker
-	if worker:
-		worker.command_build(site)
-	else:
-		_hud.show_message("Стройка заложена: выберите рабочего и ПКМ по ней")
+	var builders := 0
+	for unit in _selection.get_selected_units():
+		if unit is Worker:
+			(unit as Worker).command_build(site)
+			builders += 1
+	if builders == 0:
+		_hud.show_message("Стройка заложена: выберите рабочих и отдайте приказ по ней")
 
 
 func _cancel_construction(site: Building) -> void:

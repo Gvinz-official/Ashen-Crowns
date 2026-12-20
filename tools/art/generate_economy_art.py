@@ -11,8 +11,8 @@ from PIL import Image
 from generate_placeholder_art import SHADOW, STONE, draw_shadow, new_sprite, pal, rgb
 from generate_settlement_art import (
     BEAM_L, BEAM_R, GLASS, GOLD, BURGUNDY, OUT_BUILD, OUT_ENV, OUT_UI, OUT_UNITS,
-    ROOF_B, ROOF_F, STONE_L, STONE_R, IsoCanvas, _sub, door, flat, overlay,
-    shingle_tex, stone_tex, window,
+    ROOF_B, ROOF_F, STONE_L, STONE_R, IsoCanvas, _sub, door, flat, gable_roof_x,
+    gable_roof_y, overlay, shingle_tex, stone_tex, wall_shadow, window,
 )
 
 PLANK_L = pal("#5a3d24", "#8a6238", "#7d5832", "#94693d")
@@ -50,40 +50,6 @@ def thatch_tex(tones, rng):
     return tex
 
 
-def gable_roof_x(c, x0, x1, y0, y1, zt, zr, front_tex, back_tex, gable_tex):
-    """Ridge along x. Front plane faces +y (lower-left), gable end on x1."""
-    ym = (y0 + y1) / 2
-    o = c.P(x0, y0, zt)
-    c.face(o, _sub(c.P(x1, y0, zt), o), _sub(c.P(x0, ym, zr), o), back_tex)
-    g0 = c.P(x1, y1, zt)
-    c.face(g0, _sub(c.P(x1, y0, zt), g0), _sub(c.P(x1, ym, zr), g0), gable_tex, tri=True)
-    o = c.P(x0, y1, zt)
-    c.face(o, _sub(c.P(x1, y1, zt), o), _sub(c.P(x0, ym, zr), o), front_tex)
-
-
-def gable_roof_y(c, x0, x1, y0, y1, zt, zr, front_tex, back_tex, gable_tex):
-    """Ridge along y. Front plane faces +x (lower-right), gable end on y1."""
-    xm = (x0 + x1) / 2
-    o = c.P(x0, y1, zt)
-    c.face(o, _sub(c.P(x0, y0, zt), o), _sub(c.P(xm, y1, zr), o), back_tex)
-    g0 = c.P(x0, y1, zt)
-    c.face(g0, _sub(c.P(x1, y1, zt), g0), _sub(c.P(xm, y1, zr), g0), gable_tex, tri=True)
-    o = c.P(x1, y1, zt)
-    c.face(o, _sub(c.P(x1, y0, zt), o), _sub(c.P(xm, y1, zr), o), front_tex)
-
-
-def ground_shadow(c, x0, x1, y0, y1):
-    for y in range(c.h):
-        for x in range(c.w):
-            if c.px[x, y][3] != 0:
-                continue
-            sx, sy = x + 0.5 - c.ox, y + 0.5 - c.oy
-            gx = (sx / 32 + sy / 16) / 2
-            gy = (sy / 16 - sx / 32) / 2
-            if x0 <= gx < x1 and y0 <= gy < y1:
-                c.px[x, y] = SHADOW
-
-
 def crate(c, x, y, size=0.22, h=7):
     c.box_faces(x, y, x + size, y + size, 0, h, plank_tex(PLANK_L, 3), plank_tex(PLANK_R, 3),
                 flat(PLANK_L[3]))
@@ -104,8 +70,8 @@ def build_warehouse():
                                           (32, 8, 38, 14, window(PLANK_R[0], GLASS))])
     c.box_faces(x0, y0, x1, y1, 4, 28, left, right)
     gable = lambda s, t, la, lb: PLANK_L[0] if t < 2 or int(s) % 4 == 0 else PLANK_L[2]
-    gable_roof_y(c, x0 - 0.12, x1 + 0.12, y0 - 0.1, y1 + 0.12, 28, 52,
-                 shingle_tex(ROOF_F), shingle_tex(ROOF_B), gable)
+    gable_roof_y(c, x0, x1, y0, y1, 28, 52,
+                 shingle_tex(ROOF_F), shingle_tex(ROOF_B), gable, ROOF_F[0], eave=0.12)
     # awning over the door (lean-to on two posts)
     ax0, ax1 = 0.6, 1.3
     o = c.P(ax0, y1, 20)
@@ -124,7 +90,7 @@ def build_warehouse():
                 if (dx / 4.5) ** 2 + ((dy + 3) / 3.5) ** 2 <= 1:
                     col = rgb("#c4ad7c") if dx < 0 else rgb("#a08a5c")
                     c.px[int(p[0]) + dx, int(p[1]) + dy] = col + (255,)
-    ground_shadow(c, x1 + 0.12, x1 + 0.4, y0, y1 - 0.05)
+    wall_shadow(c, x1, y0 + 0.1, y1)
     c.img.save(OUT_BUILD / "warehouse.png")
     return c.img.size, (OX, OY + 32)
 
@@ -143,11 +109,11 @@ def build_house():
     right = overlay(plank_tex(PLANK_R, 5), [(16, 6, 22, 12, window(PLANK_R[0], GLASS))])
     c.box_faces(x0, y0, x1, y1, 3, 20, left, right)
     gable = lambda s, t, la, lb: PLANK_R[0] if t < 2 or int(s) % 5 == 0 else PLANK_R[1]
-    gable_roof_x(c, x0 - 0.14, x1 + 0.14, y0 - 0.14, y1 + 0.14, 20, 44,
-                 thatch_tex(THATCH_F, rng), thatch_tex(THATCH_B, rng), gable)
+    gable_roof_x(c, x0, x1, y0, y1, 20, 44,
+                 thatch_tex(THATCH_F, rng), thatch_tex(THATCH_B, rng), gable, THATCH_F[0], eave=0.14)
     c.box_faces(0.62, 1.05, 0.8, 1.23, 38, 52, stone_tex(STONE_L, rng, 4, 3),
                 stone_tex(STONE_R, rng, 4, 3), flat(rgb("#2a2624")))
-    ground_shadow(c, x1 + 0.14, x1 + 0.4, y0, y1 - 0.05)
+    wall_shadow(c, x1, y0 + 0.1, y1)
     c.img.save(OUT_BUILD / "house.png")
     return c.img.size, (OX, OY + 32)
 
@@ -227,7 +193,7 @@ def build_farm_shed():
         for dx in range(-5, 6):
             if abs(dx) / 5.5 + abs(dy + 3) / 3.5 <= 1.2:
                 c.px[int(p[0]) + dx, int(p[1]) + dy] = (THATCH_F[2] if dy < -3 else THATCH_F[1]) + (255,)
-    ground_shadow(c, x1 + 0.08, x1 + 0.3, y0, y1)
+    wall_shadow(c, x1, y0 + 0.05, y1, depth=0.25)
     c.img.save(OUT_BUILD / "farm_shed.png")
     return c.img.size, (OX, OY + 16)
 

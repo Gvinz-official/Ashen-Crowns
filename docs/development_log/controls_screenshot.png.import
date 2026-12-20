@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bgoni1ybobxph"
-path="res://.godot/imported/move_marker.png-c49e60d7403964fb5c7cfc93a7dc5d6c.ctex"
+uid="uid://dg3x4csax5kae"
+path="res://.godot/imported/controls_screenshot.png-c9b0b29e9a0be60d96db8b7da26c30e8.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/ui/move_marker.png"
-dest_files=["res://.godot/imported/move_marker.png-c49e60d7403964fb5c7cfc93a7dc5d6c.ctex"]
+source_file="res://docs/development_log/controls_screenshot.png"
+dest_files=["res://.godot/imported/controls_screenshot.png-c9b0b29e9a0be60d96db8b7da26c30e8.ctex"]
 
 [params]
 

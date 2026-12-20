@@ -27,7 +27,8 @@ const WARN_COLOR := Color(0.95, 0.42, 0.32)
 
 var _zoom_value: float = 1.0
 var _refresh_timer: float = 0.0
-var _selected: Node2D
+var _selection: Array[Node2D] = []
+var _left_click_orders: bool = true
 var _toast_tween: Tween
 var _amount_labels: Dictionary = {}    # type -> Label
 var _capacity_labels: Dictionary = {}  # type -> Label
@@ -46,6 +47,7 @@ var _build_buttons: Array[Button] = []
 @onready var _unit_status: Label = %UnitStatus
 @onready var _cancel_build_button: Button = %CancelBuildButton
 @onready var _build_row: HBoxContainer = %BuildRow
+@onready var _hint_label: Label = %HintLabel
 
 
 func _ready() -> void:
@@ -58,8 +60,8 @@ func _ready() -> void:
 	_population_label = pop_box.get_meta(&"amount")
 	(pop_box.get_meta(&"capacity") as Label).queue_free()
 	_cancel_build_button.pressed.connect(func() -> void:
-		if _selected is Building:
-			cancel_construction_requested.emit(_selected))
+		if _selection.size() == 1 and _selection[0] is Building:
+			cancel_construction_requested.emit(_selection[0]))
 	_refresh_info()
 
 
@@ -173,10 +175,18 @@ func set_starving(starving: bool) -> void:
 	label.add_theme_color_override(&"font_color", WARN_COLOR if starving else TEXT_COLOR)
 
 
-func show_selection(target: Node2D) -> void:
-	_selected = target
-	_selection_panel.visible = target != null
+func show_selection(selection: Array[Node2D]) -> void:
+	_selection = selection.duplicate()
+	_selection_panel.visible = not _selection.is_empty()
 	_refresh_selection()
+
+
+## Updates the controls hint for the active mouse scheme.
+func set_control_scheme(left_click_orders: bool) -> void:
+	_left_click_orders = left_click_orders
+	_hint_label.text = ("ЛКМ — выбрать / приказ  ·  ПКМ — снять выбор  ·  рамка — выделить группу  ·  Shift — добавить  ·  F2 — схема мыши"
+		if left_click_orders else
+		"ЛКМ — выбрать  ·  ПКМ — приказ  ·  рамка — выделить группу  ·  Shift — добавить  ·  F2 — схема мыши")
 
 
 func show_message(text: String) -> void:
@@ -215,13 +225,32 @@ func _refresh_info() -> void:
 
 
 func _refresh_selection() -> void:
-	if not is_instance_valid(_selected):
-		if _selection_panel.visible:
-			_selection_panel.visible = false
+	_selection = _selection.filter(func(n: Node2D) -> bool: return is_instance_valid(n))
+	if _selection.is_empty():
+		_selection_panel.visible = false
 		return
-	_unit_name.text = _selected.get_display_name()
-	_unit_status.text = _selected.get_status_text()
-	_cancel_build_button.visible = _selected is Building and not (_selected as Building).is_constructed
+	if _selection.size() == 1:
+		var only := _selection[0]
+		_unit_name.text = only.get_display_name()
+		_unit_status.text = only.get_status_text()
+		_cancel_build_button.visible = only is Building and not (only as Building).is_constructed
+		return
+	_cancel_build_button.visible = false
+	_unit_name.text = "Выбрано: %d (%s)" % [_selection.size(), _count_text(func(n: Node2D) -> String: return n.get_display_name())]
+	# Group by activity: the part of the status before " · ".
+	_unit_status.text = _count_text(func(n: Node2D) -> String: return n.get_status_text().get_slice(" · ", 0))
+
+
+## "Добывает ×3 · Ожидает ×2" — counts of `key` over the selection.
+func _count_text(key: Callable) -> String:
+	var counts := {}
+	for n in _selection:
+		var k: String = key.call(n)
+		counts[k] = counts.get(k, 0) + 1
+	var parts: PackedStringArray = []
+	for k: String in counts:
+		parts.append("%s ×%d" % [k, counts[k]])
+	return " · ".join(parts)
 
 
 func _make_box(icon: Texture2D, tooltip: String) -> PanelContainer:
