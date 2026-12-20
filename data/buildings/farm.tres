@@ -11,3 +11,7 @@ blocked_cells = Array[Vector2i]([Vector2i(0, 0)])
 produced_resource = 3
 production_interval = 2.5
 max_workers = 2
+description = "Производит еду, пока на поле работают рабочие (до 2)."
+buildable = true
+cost = Dictionary[int, int]({0: 25})
+build_time = 15.0

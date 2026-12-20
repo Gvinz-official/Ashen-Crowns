@@ -11,7 +11,7 @@ extends Unit
 ##   get_gather_interval(default) -> float, try_reserve(w) -> bool,
 ##   release(w), find_work_path(nav, from) -> Array[Vector2i], get_work_focus()
 
-enum Phase { IDLE, TO_RESOURCE, GATHERING, TO_DROPOFF }
+enum Phase { IDLE, TO_RESOURCE, GATHERING, TO_DROPOFF, TO_BUILD, BUILDING }
 
 ## How far (cells) a worker looks for a replacement resource node.
 const SEARCH_RADIUS := 10
@@ -37,6 +37,7 @@ var _gather_timer: float = 0.0
 var _gather_interval: float = 1.0
 ## True while a gather order is in effect (the loop should continue).
 var _task_active: bool = false
+var _site: Building          # construction site being built
 
 @onready var _carry_sprite: Sprite2D = $CarrySprite
 
@@ -85,6 +86,19 @@ func command_deliver(building: Building) -> void:
 	_go_to_dropoff(building)
 
 
+## Player order to work on a construction site until it is finished.
+func command_build(site: Building) -> void:
+	_cancel_task()
+	if site.is_constructed:
+		return
+	var path := world.nav.find_path_to_adjacent(get_cell(), site.get_footprint_cells())
+	if not follow_cell_path(path):
+		_finish_task("Не удаётся подойти к стройке")
+		return
+	_site = site
+	phase = Phase.TO_BUILD
+
+
 func get_status_text() -> String:
 	var load_text := ""
 	if carried_amount > 0:
@@ -97,6 +111,10 @@ func get_status_text() -> String:
 			return ("Работает на ферме" if _target is Farm else "Добывает") + load_text
 		Phase.TO_DROPOFF:
 			return "Несёт на склад" + load_text
+		Phase.TO_BUILD:
+			return "Идёт на стройку" + load_text
+		Phase.BUILDING:
+			return "Строит: %s" % _site.data.display_name if is_instance_valid(_site) else "Строит"
 	return super.get_status_text() + load_text
 
 
@@ -104,6 +122,8 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if phase == Phase.GATHERING:
 		_update_gathering(delta)
+	elif phase == Phase.BUILDING:
+		_update_building(delta)
 	_carry_sprite.visible = carried_amount > 0
 	if carried_amount > 0:
 		_carry_sprite.texture = CARRY_TEXTURES.get(carried_type)
@@ -114,8 +134,15 @@ func _release_target() -> void:
 		_target.release(self)
 
 
+func _leave_site() -> void:
+	if is_instance_valid(_site):
+		_site.remove_builder(self)
+	_site = null
+
+
 func _cancel_task() -> void:
 	_release_target()
+	_leave_site()
 	_task_active = false
 	phase = Phase.IDLE
 	_target = null
@@ -168,8 +195,41 @@ func _on_path_finished() -> void:
 			_start_gathering()
 		Phase.TO_DROPOFF:
 			_deliver()
+		Phase.TO_BUILD:
+			_start_building()
 		_:
 			play(&"idle")
+
+
+## A task's path got blocked with no detour: drop the task and report.
+func _on_path_blocked() -> void:
+	_finish_task("Путь перекрыт")
+
+
+func _start_building() -> void:
+	if not is_instance_valid(_site) or _site.is_constructed:
+		_leave_site()
+		phase = Phase.IDLE
+		play(&"idle")
+		return
+	phase = Phase.BUILDING
+	_site.add_builder(self)
+	face_towards(_site.global_position)
+	play(&"work", 3.0)
+
+
+func _update_building(delta: float) -> void:
+	if not is_instance_valid(_site) or _site.is_constructed:
+		# Finished by someone else, or cancelled by the player.
+		_leave_site()
+		phase = Phase.IDLE
+		play(&"idle")
+		return
+	if _site.add_build_progress(delta):
+		notify("Построено: %s" % _site.data.display_name)
+		_leave_site()
+		phase = Phase.IDLE
+		play(&"idle")
 
 
 func _start_gathering() -> void:
@@ -239,6 +299,7 @@ func _deliver() -> void:
 
 func _finish_task(message: String) -> void:
 	_release_target()
+	_leave_site()
 	_task_active = false
 	phase = Phase.IDLE
 	_target = null

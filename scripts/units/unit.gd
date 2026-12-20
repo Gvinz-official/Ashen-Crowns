@@ -134,6 +134,9 @@ func _step_along_path(delta: float) -> void:
 	var remaining := data.move_speed * delta
 	while remaining > 0.0 and _path_index < _path.size():
 		var target := _path[_path_index]
+		# The map changed under the path (e.g. a new building): re-plan once.
+		if not world.nav.is_walkable(world.world_to_cell(target)) and not _replan():
+			return
 		var to_target := target - global_position
 		var dist := to_target.length()
 		if dist <= ARRIVE_DISTANCE:
@@ -149,6 +152,25 @@ func _step_along_path(delta: float) -> void:
 		_on_path_finished()
 	else:
 		play(&"walk")
+
+
+## Re-plans from the current cell to the path's destination. On failure
+## the unit stops and reports it; returns false in that case.
+func _replan() -> bool:
+	var goal := world.world_to_cell(_path[_path.size() - 1])
+	var path := world.nav.find_path(get_cell(), goal)
+	if path.is_empty():
+		stop_moving()
+		play(&"idle")
+		_on_path_blocked()
+		return false
+	follow_cell_path(path)
+	return true
+
+
+## Called when the path became blocked and no detour exists.
+func _on_path_blocked() -> void:
+	notify("Путь перекрыт")
 
 
 ## Called once when the current path is completed.

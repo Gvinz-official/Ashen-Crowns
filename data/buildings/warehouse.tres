@@ -8,3 +8,7 @@ display_name = "Склад"
 footprint = Vector2i(2, 2)
 accepted_resources = Array[int]([0, 1, 2, 3, 4, 5])
 storage_capacity = 400
+description = "Хранит +400 каждого ресурса. Ближайшее хранилище сокращает путь рабочих."
+buildable = true
+cost = Dictionary[int, int]({0: 40, 1: 10})
+build_time = 30.0

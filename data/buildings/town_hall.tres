@@ -9,3 +9,4 @@ footprint = Vector2i(3, 3)
 accepted_resources = Array[int]([0, 1, 2, 3, 4, 5])
 storage_capacity = 200
 population_capacity = 6
+description = "Центр поселения: хранилище и жильё."

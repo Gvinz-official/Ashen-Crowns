@@ -8,6 +8,10 @@ extends Node2D
 signal map_built(size: Vector2i)
 ## Emitted after a building is placed (storage/housing totals may change).
 signal building_placed(building: Building)
+## Emitted when a construction site is finished.
+signal building_completed(building: Building)
+## Emitted when a construction site is cancelled and removed.
+signal building_removed(building: Building)
 
 ## Prop id -> scene. Scenes hold the sprite, its ground pivot and flags.
 const PROP_SCENES := {
@@ -29,6 +33,10 @@ var nav: NavGrid
 var _props_by_cell: Dictionary = {}      # Vector2i -> WorldProp
 var _resources_by_cell: Dictionary = {}  # Vector2i -> ResourceNode (not depleted)
 var _buildings: Array[Building] = []
+## Single source of truth for which building stands on each cell.
+var _occupancy: Dictionary = {}          # Vector2i -> Building
+## Reason of the last failed start_construction(), for the UI.
+var last_error: String = ""
 var _marker: Sprite2D
 var _marker_tween: Tween
 
@@ -53,6 +61,7 @@ func build(data: MapData) -> void:
 	_props_by_cell.clear()
 	_resources_by_cell.clear()
 	_buildings.clear()
+	_occupancy.clear()
 	for layer_name: String in TerrainTypes.LAYER_NAMES.values():
 		(_terrain_root.get_node(layer_name) as TileMapLayer).clear()
 	for child in _objects.get_children():
@@ -127,19 +136,92 @@ func get_center_world() -> Vector2:
 
 # --- Placement ---------------------------------------------------------------
 
-## Places a pre-built building centred on `center` (no construction yet,
-## that is Milestone 3). Props under the footprint are removed.
-func place_building(scene: PackedScene, center: Vector2i, ledger: ResourceLedger) -> Building:
+## Footprint cells of a building of type `data` centred on `center`.
+static func footprint_cells(data: BuildingData, center: Vector2i) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	var origin := center - data.footprint / 2
+	for y in data.footprint.y:
+		for x in data.footprint.x:
+			cells.append(origin + Vector2i(x, y))
+	return cells
+
+
+## Why a building of type `data` cannot stand at `center`, or "" if it can.
+## Resources are checked separately (see start_construction).
+func get_placement_error(data: BuildingData, center: Vector2i) -> String:
+	var cells := footprint_cells(data, center)
+	var unit_cells := {}
+	for node in get_tree().get_nodes_in_group(&"units"):
+		unit_cells[(node as Unit).get_cell()] = true
+	for cell in cells:
+		if not map_data.is_inside(cell):
+			return "За пределами карты"
+		if map_data.get_terrain(cell) == TerrainTypes.Type.WATER:
+			return "Нельзя строить на воде"
+		if _occupancy.has(cell):
+			return "Место занято зданием"
+		var prop: WorldProp = _props_by_cell.get(cell)
+		if prop != null and prop.blocks_movement:
+			return "Мешают деревья или камни"
+		if unit_cells.has(cell):
+			return "Мешают юниты"
+	return ""
+
+
+func can_place(data: BuildingData, center: Vector2i) -> bool:
+	return get_placement_error(data, center) == ""
+
+
+## Places a construction site if the spot is valid and `ledger` can pay.
+## Resources are spent immediately. Returns the site, or null with the
+## reason left in `last_error`.
+func start_construction(scene: PackedScene, data: BuildingData, center: Vector2i,
+		ledger: ResourceLedger) -> Building:
+	last_error = get_placement_error(data, center)
+	if last_error == "" and not ledger.can_afford(data.cost):
+		last_error = "Не хватает: %s" % ledger.describe_shortfall(data.cost)
+	if last_error != "" or not ledger.try_spend(data.cost):
+		return null
+	return place_building(scene, center, ledger, false)
+
+
+## Places a building centred on `center`, finished or as a construction
+## site. Non-blocking props under the footprint (bushes, stumps) are removed.
+func place_building(scene: PackedScene, center: Vector2i, ledger: ResourceLedger,
+		constructed: bool = true) -> Building:
 	var building := scene.instantiate() as Building
-	building.setup(center, ledger)
+	building.setup(center, ledger, self)
 	for cell in building.get_footprint_cells():
 		_remove_prop_at(cell)
+		_occupancy[cell] = building
 		nav.set_blocked(cell, building.is_cell_blocking(cell))
 	building.position = _footprint_center_world(building)
 	_objects.add_child(building)
+	if not constructed:
+		building.begin_construction()
+	building.constructed.connect(func(b: Building) -> void: building_completed.emit(b))
 	_buildings.append(building)
 	building_placed.emit(building)
 	return building
+
+
+## Cancels an unfinished building: refunds its full cost, frees the cells.
+func cancel_construction(building: Building) -> bool:
+	if building == null or building.is_constructed or not _buildings.has(building):
+		return false
+	for type: int in building.data.cost:
+		building._ledger.refund(type, building.data.cost[type])
+	for cell in building.get_footprint_cells():
+		_occupancy.erase(cell)
+		nav.set_blocked(cell, false)
+	_buildings.erase(building)
+	building.queue_free()
+	building_removed.emit(building)
+	return true
+
+
+func get_building_at(cell: Vector2i) -> Building:
+	return _occupancy.get(cell)
 
 
 ## World position of the footprint centre (between cells for even sizes).
@@ -149,19 +231,26 @@ func _footprint_center_world(building: Building) -> Vector2:
 	return (cell_to_world(origin) + cell_to_world(last)) * 0.5
 
 
+## World position where a building of `data` centred on `center` stands.
+func footprint_center_world(data: BuildingData, center: Vector2i) -> Vector2:
+	var origin := center - data.footprint / 2
+	return (cell_to_world(origin) + cell_to_world(origin + data.footprint - Vector2i.ONE)) * 0.5
+
+
 func get_buildings() -> Array[Building]:
 	return _buildings
 
 
-## Sum of housing provided by all buildings.
+## Sum of housing provided by all finished buildings.
 func get_population_capacity() -> int:
 	var total := 0
 	for b in _buildings:
-		total += b.data.population_capacity
+		if b.is_constructed:
+			total += b.data.population_capacity
 	return total
 
 
-## Sum of storage for `type` over all buildings that accept it.
+## Sum of storage for `type` over all finished buildings that accept it.
 func get_storage_capacity(type: ResourceType.Type) -> int:
 	var total := 0
 	for b in _buildings:

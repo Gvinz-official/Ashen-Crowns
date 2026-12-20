@@ -1,8 +1,13 @@
 class_name HUD
 extends CanvasLayer
-## Milestone 2 HUD: stock and storage of the early resources (wood, stone,
-## food), population/housing, zoom/FPS readout, toast messages and the
-## selection panel. Iron/gold/aether, command panel and minimap come later.
+## HUD: stock and storage of the early resources (wood, stone, food),
+## population/housing, build menu, zoom/FPS readout, toast messages and the
+## selection panel. Iron/gold/aether, unit commands and minimap come later.
+
+## The player picked catalog entry `index` in the build menu.
+signal build_requested(index: int)
+## The player pressed "cancel construction" for `building`.
+signal cancel_construction_requested(building: Building)
 
 const INFO_REFRESH_INTERVAL := 0.25
 const TOAST_SECONDS := 2.5
@@ -29,6 +34,9 @@ var _capacity_labels: Dictionary = {}  # type -> Label
 var _boxes: Dictionary = {}            # type -> PanelContainer
 var _population_label: Label
 var _population_manager: PopulationManager
+var _ledger: ResourceLedger
+var _catalog: BuildingCatalog
+var _build_buttons: Array[Button] = []
 
 @onready var _resource_bar: HBoxContainer = %ResourceBar
 @onready var _info_label: Label = %InfoLabel
@@ -36,6 +44,8 @@ var _population_manager: PopulationManager
 @onready var _selection_panel: PanelContainer = %SelectionPanel
 @onready var _unit_name: Label = %UnitName
 @onready var _unit_status: Label = %UnitStatus
+@onready var _cancel_build_button: Button = %CancelBuildButton
+@onready var _build_row: HBoxContainer = %BuildRow
 
 
 func _ready() -> void:
@@ -47,7 +57,83 @@ func _ready() -> void:
 	var pop_box := _make_box(POPULATION_ICON, "Население / жильё")
 	_population_label = pop_box.get_meta(&"amount")
 	(pop_box.get_meta(&"capacity") as Label).queue_free()
+	_cancel_build_button.pressed.connect(func() -> void:
+		if _selected is Building:
+			cancel_construction_requested.emit(_selected))
 	_refresh_info()
+
+
+## Builds the build-menu buttons for `catalog`; `ledger` drives availability.
+func bind_build_menu(catalog: BuildingCatalog, ledger: ResourceLedger) -> void:
+	_catalog = catalog
+	_ledger = ledger
+	for i in catalog.size():
+		var data := catalog.get_data(i)
+		var button := Button.new()
+		button.toggle_mode = true
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(100, 74)
+		button.icon = catalog.get_icon(i)
+		button.expand_icon = true
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		button.add_theme_constant_override(&"icon_max_width", 56)
+		button.text = "%s\n%s" % [data.display_name, _format_cost(data.cost)]
+		_style_button(button)
+		var index := i
+		button.pressed.connect(func() -> void: build_requested.emit(index))
+		_build_row.add_child(button)
+		_build_buttons.append(button)
+	_refresh_build_buttons()
+
+
+## Highlights the button of the building being placed (-1 = none).
+func set_placing(index: int) -> void:
+	for i in _build_buttons.size():
+		_build_buttons[i].set_pressed_no_signal(i == index)
+
+
+func get_build_button(index: int) -> Button:
+	return _build_buttons[index]
+
+
+static func _format_cost(cost: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	for type: int in cost:
+		parts.append("%d %s" % [cost[type], ResourceType.GENITIVE_NAMES[type]])
+	return ", ".join(parts) if not parts.is_empty() else "бесплатно"
+
+
+func _refresh_build_buttons() -> void:
+	if _catalog == null:
+		return
+	for i in _build_buttons.size():
+		var data := _catalog.get_data(i)
+		var button := _build_buttons[i]
+		var affordable := _ledger.can_afford(data.cost)
+		button.disabled = not affordable and not button.button_pressed
+		button.tooltip_text = data.description + ("" if affordable else
+			"\nНе хватает: %s" % _ledger.describe_shortfall(data.cost))
+
+
+func _style_button(button: Button) -> void:
+	var states := {
+		&"normal": [Color(0.16, 0.115, 0.08), Color(0.45, 0.36, 0.2)],
+		&"hover": [Color(0.22, 0.16, 0.1), Color(0.75, 0.6, 0.32)],
+		&"pressed": [Color(0.3, 0.22, 0.12), Color(0.9, 0.74, 0.4)],
+		&"disabled": [Color(0.1, 0.08, 0.06), Color(0.28, 0.23, 0.16)],
+	}
+	for state: StringName in states:
+		var style := StyleBoxFlat.new()
+		style.bg_color = states[state][0]
+		style.border_color = states[state][1]
+		style.set_border_width_all(1)
+		style.set_content_margin_all(4)
+		button.add_theme_stylebox_override(state, style)
+	button.add_theme_stylebox_override(&"hover_pressed", button.get_theme_stylebox(&"pressed"))
+	button.add_theme_color_override(&"font_color", Color(0.92, 0.86, 0.72))
+	button.add_theme_color_override(&"font_disabled_color", Color(0.5, 0.45, 0.38))
+	button.add_theme_font_size_override(&"font_size", 12)
 
 
 func bind_population(manager: PopulationManager) -> void:
@@ -116,6 +202,7 @@ func _process(delta: float) -> void:
 		_refresh_timer = 0.0
 		_refresh_info()
 		_refresh_selection()
+		_refresh_build_buttons()
 
 
 func _refresh_info() -> void:
@@ -134,6 +221,7 @@ func _refresh_selection() -> void:
 		return
 	_unit_name.text = _selected.get_display_name()
 	_unit_status.text = _selected.get_status_text()
+	_cancel_build_button.visible = _selected is Building and not (_selected as Building).is_constructed
 
 
 func _make_box(icon: Texture2D, tooltip: String) -> PanelContainer:

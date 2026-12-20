@@ -1,9 +1,20 @@
 class_name BuildingData
 extends Resource
-## Balance data for a building type. Cost and build time arrive with the
-## construction system in Milestone 3.
+## Balance data for a building type (data/buildings/*.tres).
 
 @export var display_name: String = "Building"
+## One line for tooltips in the build menu.
+@export_multiline var description: String = ""
+
+@export_group("Construction")
+## Whether the player can build it from the build menu.
+@export var buildable: bool = false
+## Resources spent when the construction site is placed.
+@export var cost: Dictionary[ResourceType.Type, int] = {}
+## Worker-seconds of labour: two builders finish twice as fast.
+@export var build_time: float = 20.0
+
+@export_group("Footprint")
 ## Size in cells (odd sizes are centred on the placement cell; even sizes
 ## extend towards +x/+y from the cell up-left of centre).
 @export var footprint: Vector2i = Vector2i(1, 1)

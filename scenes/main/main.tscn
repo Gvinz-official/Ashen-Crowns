@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://scripts/economy/resource_ledger.gd" id="5_ledger"]
 [ext_resource type="Script" path="res://scripts/units/selection_controller.gd" id="6_selection"]
 [ext_resource type="Script" path="res://scripts/economy/population_manager.gd" id="7_population"]
+[ext_resource type="Script" path="res://scripts/buildings/build_placer.gd" id="8_placer"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
@@ -21,6 +22,9 @@ script = ExtResource("7_population")
 
 [node name="SelectionController" type="Node2D" parent="."]
 script = ExtResource("6_selection")
+
+[node name="BuildPlacer" type="Node2D" parent="."]
+script = ExtResource("8_placer")
 
 [node name="Camera" type="Camera2D" parent="."]
 script = ExtResource("3_camera")

@@ -4,6 +4,7 @@ extends Node
 ## until the construction system (Milestone 3).
 
 const ECONOMY := preload("res://data/balance/economy.tres")
+const CATALOG := preload("res://data/buildings/catalog.tres")
 const WORKER_SCENE := preload("res://scenes/units/worker.tscn")
 ## Starting layout: scene and offset (cells) from the map centre.
 const STARTING_BUILDINGS := [
@@ -20,6 +21,7 @@ const STARTING_BUILDINGS := [
 @onready var _ledger: ResourceLedger = $ResourceLedger
 @onready var _population: PopulationManager = $PopulationManager
 @onready var _selection: SelectionController = $SelectionController
+@onready var _placer: BuildPlacer = $BuildPlacer
 
 var _town_hall: Building
 
@@ -33,6 +35,8 @@ func _ready() -> void:
 	_ledger.amount_changed.connect(_hud.set_resource_amount)
 	_ledger.capacity_changed.connect(_hud.set_resource_capacity)
 	_world.building_placed.connect(func(_b: Building) -> void: _update_storage_capacity())
+	_world.building_completed.connect(func(_b: Building) -> void: _update_storage_capacity())
+	_world.building_removed.connect(func(_b: Building) -> void: _update_storage_capacity())
 	_selection.setup(_world)
 	_selection.selection_changed.connect(_hud.show_selection)
 
@@ -43,6 +47,30 @@ func _ready() -> void:
 	_population.starvation_changed.connect(_hud.set_starving)
 	_population.notified.connect(_hud.show_message)
 	_hud.bind_population(_population)
+
+	_placer.setup(_world, _ledger, CATALOG)
+	_hud.bind_build_menu(CATALOG, _ledger)
+	_hud.build_requested.connect(_placer.begin)
+	_hud.cancel_construction_requested.connect(_cancel_construction)
+	_placer.placement_started.connect(_hud.set_placing)
+	_placer.placement_ended.connect(func() -> void: _hud.set_placing(-1))
+	_placer.notified.connect(_hud.show_message)
+	_placer.site_placed.connect(_on_site_placed)
+
+
+## A new site is built by the selected worker, if any.
+func _on_site_placed(site: Building) -> void:
+	var worker := _selection.get_selected() as Worker
+	if worker:
+		worker.command_build(site)
+	else:
+		_hud.show_message("Стройка заложена: выберите рабочего и ПКМ по ней")
+
+
+func _cancel_construction(site: Building) -> void:
+	if _world.cancel_construction(site):
+		_selection.select(null)
+		_hud.show_message("Стройка отменена, ресурсы возвращены")
 
 
 func _spawn_starting_settlement() -> void:

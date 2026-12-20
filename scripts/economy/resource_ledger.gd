@@ -48,6 +48,26 @@ func add(type: ResourceType.Type, amount: int) -> int:
 	return stored
 
 
+## Returns previously spent resources (e.g. a cancelled construction).
+## They were in storage before, so the refund ignores capacity; any surplus
+## stays until spent, like after a capacity drop.
+func refund(type: ResourceType.Type, amount: int) -> void:
+	if amount <= 0:
+		return
+	_amounts[type] = get_amount(type) + amount
+	amount_changed.emit(type, _amounts[type])
+
+
+## Text like "дерево 12, камень 3" for what is missing to pay `costs`.
+func describe_shortfall(costs: Dictionary) -> String:
+	var parts: PackedStringArray = []
+	for type: int in costs:
+		var missing := int(costs[type]) - get_amount(type)
+		if missing > 0:
+			parts.append("%s %d" % [ResourceType.DISPLAY_NAMES[type].to_lower(), missing])
+	return ", ".join(parts)
+
+
 func can_afford(costs: Dictionary) -> bool:
 	for type: int in costs:
 		if get_amount(type) < int(costs[type]):

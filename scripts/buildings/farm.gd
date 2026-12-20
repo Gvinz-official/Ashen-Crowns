@@ -11,9 +11,9 @@ func get_resource_type() -> ResourceType.Type:
 	return data.produced_resource
 
 
-## Fields never run out.
+## Fields never run out; an unfinished farm cannot be worked.
 func is_depleted() -> bool:
-	return false
+	return not is_constructed
 
 
 func harvest(requested: int) -> int:
@@ -30,6 +30,8 @@ func get_worker_count() -> int:
 
 
 func try_reserve(worker: Node) -> bool:
+	if not is_constructed:
+		return false
 	if _workers.has(worker):
 		return true
 	if get_worker_count() >= data.max_workers:
@@ -61,6 +63,8 @@ func get_work_focus() -> Vector2:
 
 
 func get_status_text() -> String:
+	if not is_constructed:
+		return super.get_status_text()
 	var n := get_worker_count()
 	if n == 0:
 		return "Нет работников — производство стоит"

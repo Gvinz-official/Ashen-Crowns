@@ -5,6 +5,7 @@ extends Node2D
 ## Box selection and control groups arrive in Milestone 4.
 ##
 ## Context orders for a worker (RMB):
+##   construction site -> build,
 ##   tree / rock -> gather,  farm -> work the field,
 ##   storage while carrying -> deliver,  anything else -> move.
 ##
@@ -65,6 +66,10 @@ func issue_order(world_pos: Vector2) -> void:
 			_world.show_move_marker(resource.global_position)
 			return
 		var building := _world.pick_building(world_pos)
+		if building != null and not building.is_constructed:
+			worker.command_build(building)
+			_world.show_move_marker(building.global_position)
+			return
 		if building is Farm:
 			worker.command_gather(building)
 			_world.show_move_marker(building.global_position)
