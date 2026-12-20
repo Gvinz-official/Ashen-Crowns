@@ -29,6 +29,7 @@
 | Ферма: поле | 200×108, 3×3 клетки, рисуется под юнитами (z −5) | (100, 54) |
 | Ферма: сарай | 72×64, верхняя клетка поля, сортируется по глубине | (36, 42) |
 | Обломки валуна | 20×12 | (10, 8) |
+| Казармы | 212×150, 3×3 клетки, ниже ратуши | (104, 100) |
 
 Zoom камеры — только целые уровни x1–x4.
 
@@ -92,6 +93,7 @@ Zoom камеры — только целые уровни x1–x4.
 | Пень | `assets/sprites/environment/tree_stump.png` | **placeholder** |
 | Кольцо выделения, маркер приказа, иконка дерева | `assets/ui/*.png` | **placeholder** |
 | Склад, дом, поле и сарай фермы | `assets/sprites/buildings/*.png` | **placeholder** (процедурный) |
+| Казармы | `assets/sprites/buildings/barracks.png` | **placeholder** (процедурный) |
 | Мечник, разбойник (листы 8×2) | `assets/sprites/units/swordsman_sheet.png`, `bandit_sheet.png` | **placeholder** (процедурный) |
 | Красное кольцо врага | `assets/ui/enemy_ring.png` | **placeholder** |
 | Почвы равнин, камня, пепла | `assets/tilesets/terrain_atlas.png` (колонки 10–15) | **placeholder** (процедурный) |

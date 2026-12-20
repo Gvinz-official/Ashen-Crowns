@@ -116,7 +116,7 @@ func _run() -> void:
 	Engine.time_scale = TIME_SCALE
 
 	# --- Catalog + menu ----------------------------------------------------------
-	_check(_catalog.size() == 3, "catalog offers 3 buildings")
+	_check(_catalog.size() >= 3, "catalog offers the buildings (%d)" % _catalog.size())
 	var house_i := _catalog_index("Дом")
 	var farm_i := _catalog_index("Ферма")
 	var wh_i := _catalog_index("Склад")

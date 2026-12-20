@@ -4,7 +4,8 @@
 [ext_resource type="PackedScene" path="res://scenes/buildings/house.tscn" id="2_house"]
 [ext_resource type="PackedScene" path="res://scenes/buildings/farm.tscn" id="3_farm"]
 [ext_resource type="PackedScene" path="res://scenes/buildings/warehouse.tscn" id="4_warehouse"]
+[ext_resource type="PackedScene" path="res://scenes/buildings/barracks.tscn" id="5_barracks"]
 
 [resource]
 script = ExtResource("1_script")
-scenes = Array[PackedScene]([ExtResource("2_house"), ExtResource("3_farm"), ExtResource("4_warehouse")])
+scenes = Array[PackedScene]([ExtResource("2_house"), ExtResource("3_farm"), ExtResource("4_warehouse"), ExtResource("5_barracks")])

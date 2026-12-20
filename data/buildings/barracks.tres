@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="BuildingData" format=3]
+
+[ext_resource type="Script" path="res://scripts/buildings/building_data.gd" id="1_data"]
+[ext_resource type="PackedScene" path="res://scenes/units/swordsman.tscn" id="2_swordsman"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Казармы"
+description = "Обучает мечников. Воинам нужно жильё и железо."
+buildable = true
+cost = Dictionary[int, int]({0: 60, 1: 20})
+build_time = 35.0
+footprint = Vector2i(3, 3)
+trains = Array[PackedScene]([ExtResource("2_swordsman")])

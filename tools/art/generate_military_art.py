@@ -169,6 +169,72 @@ def build_sheet(draw, name):
     sheet.save(OUT_UNITS / name)
 
 
+def build_barracks():
+    """3x3 barracks: stone footing, log walls, dark shingle roof with barge
+    boards, Esterval banner, spear rack and a training dummy. Lower and
+    longer than the Town Hall so the hall still dominates."""
+    import random
+    from generate_economy_art import PLANK_L, PLANK_R, plank_tex
+    from generate_settlement_art import (
+        BEAM_L, BEAM_R, GLASS, IsoCanvas, OUT_BUILD, ROOF_B, ROOF_F, STONE_L, STONE_R,
+        door, gable_roof_x, overlay, shingle_tex, stone_tex, wall_shadow, window,
+    )
+    rng = random.Random(61)
+    W, H, OX, OY = 212, 150, 104, 52
+    c = IsoCanvas(W, H, OX, OY)
+    x0, y0, x1, y1 = 0.3, 0.55, 2.7, 2.45
+    c.box_faces(x0, y0, x1, y1, 0, 6, stone_tex(STONE_L, rng, 7, 3), stone_tex(STONE_R, rng, 7, 3))
+    left = overlay(plank_tex(PLANK_L, 3), [
+        (30, 0, 44, 16, door(rgb("#6b4a2c"), rgb("#4f3420"), BEAM_L, GOLD[1])),
+        (8, 7, 15, 13, window(BEAM_L, GLASS)), (58, 7, 65, 13, window(BEAM_L, GLASS)),
+        (0, 0, 2, 20, lambda s, t, w, h: BEAM_L), (73, 0, 76, 20, lambda s, t, w, h: BEAM_L),
+    ])
+    right = overlay(plank_tex(PLANK_R, 3), [(18, 7, 25, 13, window(BEAM_R, GLASS)),
+                                             (0, 0, 2, 20, lambda s, t, w, h: BEAM_R)])
+    c.box_faces(x0, y0, x1, y1, 6, 26, left, right)
+    gable = lambda s, t, la, lb: BEAM_R if t < 2 or int(s) % 4 == 0 else PLANK_R[1]
+    gable_roof_x(c, x0, x1, y0, y1, 26, 50, shingle_tex(ROOF_F), shingle_tex(ROOF_B), gable,
+                 ROOF_F[0], eave=0.14)
+    # banner pole on the ridge (gable end) with the Esterval banner
+    top = c.P(x1 - 0.06, (y0 + y1) / 2, 50)
+    tx, ty = int(top[0]), int(top[1])
+    for y in range(ty - 20, ty + 1):
+        c.px[tx, y] = BEAM_R + (255,)
+    c.px[tx, ty - 21] = GOLD[2] + (255,)
+    for y in range(ty - 19, ty - 9):
+        for x in range(tx + 1, tx + 8):
+            col = GOLD[1] if (y == ty - 19 or x == tx + 7) else (BURGUNDY[1] if x < tx + 4 else BURGUNDY[0])
+            c.px[x, y] = col + (255,)
+    for (dx, dy) in ((3, -16), (4, -16), (5, -16), (3, -15), (4, -15), (5, -15), (4, -14)):
+        c.px[tx + dx, ty + dy] = GOLD[2] + (255,)
+    # spear rack against the front-left wall
+    for i in range(5):
+        p = c.P(0.55 + i * 0.12, y1 + 0.12, 0)
+        px_, py_ = int(p[0]), int(p[1])
+        for k in range(18):
+            c.px[px_, py_ - k] = (BEAM_L if k < 15 else STEEL[2]) + (255,)
+        c.px[px_, py_ - 18] = STEEL[3] + (255,)
+    rp = c.P(0.5, y1 + 0.12, 8)
+    for x in range(int(rp[0]) - 1, int(rp[0]) + 22):
+        c.px[x, int(rp[1]) + (x - int(rp[0])) // 2] = BEAM_R + (255,)
+    # training dummy in front of the right corner
+    d = c.P(2.85, 2.2, 0)
+    dx_, dy_ = int(d[0]), int(d[1])
+    for k in range(16):
+        c.px[dx_, dy_ - k] = BEAM_L + (255,)
+    for x in range(dx_ - 5, dx_ + 6):
+        c.px[x, dy_ - 11] = BEAM_L + (255,)
+    for yy in range(dy_ - 20, dy_ - 15):
+        for xx in range(dx_ - 2, dx_ + 3):
+            c.px[xx, yy] = (rgb("#c9a95a") if xx < dx_ + 1 else rgb("#a08038")) + (255,)
+    for yy in range(dy_ - 10, dy_ - 4):
+        for xx in range(dx_ - 3, dx_ + 4):
+            c.px[xx, yy] = (rgb("#b89a52") if xx < dx_ else rgb("#94783c")) + (255,)
+    wall_shadow(c, x1, y0 + 0.1, y1)
+    c.img.save(OUT_BUILD / "barracks.png")
+    return c.img.size, (OX, OY + 48)
+
+
 def build_enemy_ring():
     img, px = new_sprite(24, 12)
     red, dark = rgb("#e0503c"), rgb("#8a2a20")
@@ -184,4 +250,5 @@ if __name__ == "__main__":
     build_sheet(draw_swordsman, "swordsman_sheet.png")
     build_sheet(draw_bandit, "bandit_sheet.png")
     build_enemy_ring()
+    print("barracks", build_barracks())
     print("done")
