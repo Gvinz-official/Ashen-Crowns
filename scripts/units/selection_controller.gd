@@ -429,6 +429,15 @@ func _move_others(units: Array[Unit], handled: Array, world_pos: Vector2) -> voi
 		_move_group(others, world_pos)
 
 
+## Plain move order for the selected own units (e.g. RMB on the minimap).
+func order_move(world_pos: Vector2) -> void:
+	var units := get_own_units()
+	if units.is_empty():
+		return
+	var reachable := _move_group(units, world_pos)
+	_world.show_click_marker(world_pos, ClickIndicator.Kind.MOVE if reachable else ClickIndicator.Kind.INVALID)
+
+
 ## Sends `units` to distinct walkable cells around `world_pos`, nearest
 ## units to the nearest cells, so a group does not stack on one cell.
 ## Returns false if no unit could start moving.

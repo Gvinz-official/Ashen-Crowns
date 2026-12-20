@@ -1,0 +1,16 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world/point_of_interest.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/sprites/environment/mine_entrance.png" id="2_tex"]
+
+[node name="AbandonedMine" type="Node2D"]
+script = ExtResource("1_script")
+display_name = "Заброшенная шахта"
+description = "Старая выработка Каменного союза. Вокруг — богатые залежи железа."
+reward = Dictionary[int, int]({2: 30})
+blocked_cells = Array[Vector2i]([Vector2i(0, 0)])
+
+[node name="Sprite" type="Sprite2D" parent="."]
+texture = ExtResource("2_tex")
+centered = false
+offset = Vector2(-32, -40)

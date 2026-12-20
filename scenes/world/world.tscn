@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/world/world_map.gd" id="1_world"]
 [ext_resource type="TileSet" path="res://assets/tilesets/terrain_tileset.tres" id="2_tiles"]
+[ext_resource type="Script" path="res://scripts/world/fog_of_war.gd" id="3_fog"]
 
 [node name="World" type="Node2D"]
 script = ExtResource("1_world")
@@ -15,7 +16,16 @@ tile_set = ExtResource("2_tiles")
 [node name="SandLayer" type="TileMapLayer" parent="Terrain"]
 tile_set = ExtResource("2_tiles")
 
+[node name="AshLayer" type="TileMapLayer" parent="Terrain"]
+tile_set = ExtResource("2_tiles")
+
+[node name="RockyLayer" type="TileMapLayer" parent="Terrain"]
+tile_set = ExtResource("2_tiles")
+
 [node name="DirtLayer" type="TileMapLayer" parent="Terrain"]
+tile_set = ExtResource("2_tiles")
+
+[node name="PlainsLayer" type="TileMapLayer" parent="Terrain"]
 tile_set = ExtResource("2_tiles")
 
 [node name="GrassLayer" type="TileMapLayer" parent="Terrain"]
@@ -29,3 +39,8 @@ z_index = -4
 
 [node name="Objects" type="Node2D" parent="."]
 y_sort_enabled = true
+
+[node name="FogOfWar" type="Node2D" parent="."]
+z_index = 30
+texture_filter = 2
+script = ExtResource("3_fog")

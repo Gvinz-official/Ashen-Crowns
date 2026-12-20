@@ -248,6 +248,32 @@ def make_water():
     return c
 
 
+PLAINS = pal("#6c7432", "#7d8638", "#8e9640", "#a0a64a", "#b5b55a", "#ccc672")
+ROCKY = pal("#3f3c37", "#4d4a44", "#5c5850", "#6b665c", "#7a7468", "#8c867a")
+ASH = pal("#2c2928", "#383432", "#433e3b", "#4f4945", "#5c5550", "#6b635d")
+
+
+def make_ground(tones, seed, variant, specks):
+    """Generic bare ground (rocky, ash): noise base + small specks."""
+    rng = random.Random(seed)
+    c = TileCanvas()
+    base_fill(c, rng, tones[1:5], [0.15, 0.5, 0.28, 0.07])
+    for _ in range(18):
+        x, y = rand_core(rng)
+        col = specks[rng.randrange(len(specks))]
+        c.put(x, y, col)
+        if rng.random() < 0.5:
+            c.put(x + 1, y, tones[0])
+    vr = random.Random(seed * 7 + variant)
+    if variant == 1:
+        for _ in range(9):
+            x, y = rand_core(vr)
+            c.put_detail(x, y, tones[5])
+            c.put_detail(x + 1, y, tones[0])
+            c.put_detail(x, y - 1, tones[4])
+    return c
+
+
 # Atlas order; scripts/world/terrain_types.gd uses the same column indices.
 TILE_ORDER = [
     ("grass_0", lambda: make_grass(0, GRASS, 1001), 4, 11),
@@ -260,6 +286,12 @@ TILE_ORDER = [
     ("dirt_1", lambda: make_dirt(1), 3, 32),
     ("sand_0", make_sand, 3, 41),
     ("water_0", make_water, 0, 51),
+    ("plains_0", lambda: make_grass(0, PLAINS, 3003), 4, 61),
+    ("plains_1", lambda: make_grass(1, PLAINS, 3003), 4, 62),
+    ("rocky_0", lambda: make_ground(ROCKY, 7007, 0, [ROCKY[5], ROCKY[0]]), 3, 71),
+    ("rocky_1", lambda: make_ground(ROCKY, 7007, 1, [ROCKY[5], ROCKY[0]]), 3, 72),
+    ("ash_0", lambda: make_ground(ASH, 8008, 0, [ASH[5], rgb("#1e1b1a"), rgb("#7a3a22")]), 3, 81),
+    ("ash_1", lambda: make_ground(ASH, 8008, 1, [ASH[5], rgb("#1e1b1a"), rgb("#7a3a22")]), 3, 82),
 ]
 
 

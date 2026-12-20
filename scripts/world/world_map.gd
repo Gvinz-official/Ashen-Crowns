@@ -21,9 +21,17 @@ const PROP_SCENES := {
 	&"bush_a": preload("res://scenes/world/props/bush_a.tscn"),
 	&"rock_large": preload("res://scenes/world/props/rock_large.tscn"),
 	&"rock_small": preload("res://scenes/world/props/rock_small.tscn"),
+	&"iron_deposit": preload("res://scenes/world/props/iron_deposit.tscn"),
+	&"dead_tree_a": preload("res://scenes/world/props/dead_tree_a.tscn"),
+	&"dead_tree_b": preload("res://scenes/world/props/dead_tree_b.tscn"),
+}
+const POI_SCENES := {
+	&"ancient_ruins": preload("res://scenes/world/poi/ancient_ruins.tscn"),
+	&"abandoned_mine": preload("res://scenes/world/poi/abandoned_mine.tscn"),
+	&"plains_village": preload("res://scenes/world/poi/plains_village.tscn"),
 }
 
-@export var map_size: Vector2i = Vector2i(48, 48)
+@export var map_size: Vector2i = Vector2i(96, 96)
 @export var map_seed: int = 1337
 
 var map_data: MapData
@@ -32,6 +40,7 @@ var nav: NavGrid
 var _props_by_cell: Dictionary = {}      # Vector2i -> WorldProp
 var _resources_by_cell: Dictionary = {}  # Vector2i -> ResourceNode (not depleted)
 var _buildings: Array[Building] = []
+var _pois: Array[PointOfInterest] = []
 ## Single source of truth for which building stands on each cell.
 var _occupancy: Dictionary = {}          # Vector2i -> Building
 ## Reason of the last failed start_construction(), for the UI.
@@ -40,12 +49,13 @@ var last_error: String = ""
 @onready var _terrain_root: Node2D = $Terrain
 @onready var _ground_fx: Node2D = $GroundFX
 @onready var _objects: Node2D = $Objects
+@onready var fog: FogOfWar = $FogOfWar
 ## Reference layer for coordinate conversion; all layers share one TileSet.
 @onready var _grid: TileMapLayer = $Terrain/GrassLayer
 
 
 func _ready() -> void:
-	build(TestMapGenerator.new(map_size, map_seed).generate())
+	build(WorldGenerator.new(map_size, map_seed).generate())
 
 
 func build(data: MapData) -> void:
@@ -54,6 +64,7 @@ func build(data: MapData) -> void:
 	_props_by_cell.clear()
 	_resources_by_cell.clear()
 	_buildings.clear()
+	_pois.clear()
 	_occupancy.clear()
 	for layer_name: String in TerrainTypes.LAYER_NAMES.values():
 		(_terrain_root.get_node(layer_name) as TileMapLayer).clear()
@@ -71,8 +82,31 @@ func build(data: MapData) -> void:
 
 	for prop: Dictionary in data.props:
 		_spawn_prop(prop)
+	for poi: Dictionary in data.pois:
+		_spawn_poi(poi)
 
+	fog.setup(self)
 	map_built.emit(data.size)
+
+
+func _spawn_poi(entry: Dictionary) -> void:
+	var scene: PackedScene = POI_SCENES.get(entry.id)
+	if scene == null:
+		push_warning("Unknown POI id: %s" % entry.id)
+		return
+	var poi := scene.instantiate() as PointOfInterest
+	poi.cell = entry.cell
+	poi.position = cell_to_world(poi.cell)
+	_objects.add_child(poi)
+	_pois.append(poi)
+	for offset in poi.blocked_cells:
+		var c: Vector2i = poi.cell + offset
+		_remove_prop_at(c)
+		nav.set_blocked(c, true)
+
+
+func get_pois() -> Array[PointOfInterest]:
+	return _pois
 
 
 func _spawn_prop(prop: Dictionary) -> void:
@@ -105,6 +139,20 @@ func cell_to_world(cell: Vector2i) -> Vector2:
 
 func world_to_cell(world_pos: Vector2) -> Vector2i:
 	return _grid.local_to_map(_grid.to_local(world_pos))
+
+
+## Fractional cell coordinates of `world_pos` (cell centres at integers),
+## derived from the TileMapLayer's own map_to_local (no hand-written iso
+## formula), e.g. for the minimap's camera frame.
+func world_to_cell_f(world_pos: Vector2) -> Vector2:
+	var o := cell_to_world(Vector2i.ZERO)
+	var basis := Transform2D(cell_to_world(Vector2i(1, 0)) - o, cell_to_world(Vector2i(0, 1)) - o, o)
+	return basis.affine_inverse() * world_pos
+
+
+func get_region_at(world_pos: Vector2) -> int:
+	var cell := world_to_cell(world_pos)
+	return map_data.get_region(cell) if map_data.is_inside(cell) else -1
 
 
 ## Diamond through the centres of the four corner cells, in world space.
@@ -329,6 +377,8 @@ func pick_unit(world_pos: Vector2) -> Unit:
 	var best: Unit = null
 	for node in get_tree().get_nodes_in_group(&"units"):
 		var unit := node as Unit
+		if not unit.visible:
+			continue   # hidden in the fog of war
 		if unit.hit_test(world_pos) and (best == null or unit.global_position.y > best.global_position.y):
 			best = unit
 	return best

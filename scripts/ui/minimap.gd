@@ -1,0 +1,148 @@
+class_name Minimap
+extends Control
+## Strategic minimap (GDD section 11): terrain shaped like the isometric
+## map, fog of war (unknown black, explored dimmed), player buildings and
+## units, visible enemies, discovered points of interest, camera frame.
+##
+## Terrain pixels are redrawn only for chunks the fog reports as changed;
+## dynamic markers are drawn every frame on top. LMB (or drag) moves the
+## camera, RMB orders the selected units to move there.
+
+signal camera_requested(world_pos: Vector2)
+signal move_requested(world_pos: Vector2)
+
+const SCALE := 1.0            # minimap pixels per cell along the iso axes
+const UNKNOWN_COLOR := Color(0.035, 0.04, 0.035)
+const EXPLORED_FACTOR := 0.5
+const OWN_UNIT := Color(0.55, 0.95, 0.45)
+const ENEMY_UNIT := Color(1.0, 0.32, 0.25)
+const OWN_BUILDING := Color(0.95, 0.8, 0.4)
+const POI_TEXTURE := preload("res://assets/ui/icon_poi.png")
+
+var _world: WorldMap
+var _camera: RTSCamera
+var _size: Vector2i
+var _image: Image
+var _texture: ImageTexture
+var _dragging: bool = false
+
+
+func setup(world: WorldMap, camera: RTSCamera) -> void:
+	_world = world
+	_camera = camera
+	_size = world.map_data.size
+	# Diamond of the map: width 2N, height N (+1 to be safe).
+	_image = Image.create(_size.x + _size.y, (_size.x + _size.y) / 2 + 1, false, Image.FORMAT_RGBA8)
+	_image.fill(Color(0, 0, 0, 0))
+	for y in _size.y:
+		for x in _size.x:
+			_paint_cell(Vector2i(x, y))
+	_texture = ImageTexture.create_from_image(_image)
+	world.fog.chunks_changed.connect(_on_chunks_changed)
+	custom_minimum_size = Vector2(_image.get_size())
+	queue_redraw()
+
+
+## Minimap pixel (top-left of the image) of a fractional cell position.
+func cell_to_minimap(cell: Vector2) -> Vector2:
+	return Vector2(cell.x - cell.y + _size.y, (cell.x + cell.y) * 0.5) * SCALE
+
+
+func minimap_to_cell(p: Vector2) -> Vector2:
+	var a := p / SCALE
+	# a.x = x - y + N, a.y = (x + y) / 2
+	var sum := a.y * 2.0
+	var diff := a.x - _size.y
+	return Vector2((sum + diff) * 0.5, (sum - diff) * 0.5)
+
+
+func get_terrain_color(cell: Vector2i) -> Color:
+	return _image.get_pixelv(Vector2i(cell_to_minimap(Vector2(cell) + Vector2(0.5, 0.5))))
+
+
+func _paint_cell(cell: Vector2i) -> void:
+	var color: Color = TerrainTypes.MINIMAP_COLORS[_world.map_data.get_terrain(cell)]
+	if _world.get_resource_at(cell) != null and _world.get_resource_at(cell).blocks_movement:
+		color = color.darkened(0.25)   # forests and boulders read darker
+	match _world.fog.get_state(cell) if _world.fog else FogOfWar.State.VISIBLE:
+		FogOfWar.State.UNKNOWN:
+			color = UNKNOWN_COLOR
+		FogOfWar.State.EXPLORED:
+			color = color.darkened(1.0 - EXPLORED_FACTOR)
+	# Each cell covers two pixels in its row so the diamond has no gaps.
+	var p := cell_to_minimap(Vector2(cell) + Vector2(0.5, 0.5))
+	for dx in [-1, 0]:
+		var px := Vector2i(int(p.x) + dx, int(p.y))
+		if px.x >= 0 and px.y >= 0 and px.x < _image.get_width() and px.y < _image.get_height():
+			_image.set_pixelv(px, color)
+
+
+func _on_chunks_changed(chunks: Array[Vector2i]) -> void:
+	for chunk in chunks:
+		var origin := chunk * MapData.CHUNK_SIZE
+		for y in range(origin.y, mini(origin.y + MapData.CHUNK_SIZE, _size.y)):
+			for x in range(origin.x, mini(origin.x + MapData.CHUNK_SIZE, _size.x)):
+				_paint_cell(Vector2i(x, y))
+	_texture.update(_image)
+
+
+func _process(_delta: float) -> void:
+	if _world != null and is_visible_in_tree():
+		queue_redraw()
+
+
+func _draw() -> void:
+	if _texture == null:
+		return
+	draw_texture(_texture, Vector2.ZERO)
+	for b in _world.get_buildings():
+		var p := cell_to_minimap(_world.world_to_cell_f(b.global_position) + Vector2(0.5, 0.5))
+		draw_rect(Rect2(p - Vector2(2, 1), Vector2(4, 3)), OWN_BUILDING)
+	for poi in _world.get_pois():
+		if poi.is_discovered:
+			var p := cell_to_minimap(Vector2(poi.cell) + Vector2(0.5, 0.5))
+			draw_texture(POI_TEXTURE, p - Vector2(4, 4))
+	for node in get_tree().get_nodes_in_group(&"units"):
+		var unit := node as Unit
+		if unit.team != Unit.PLAYER_TEAM and not unit.visible:
+			continue
+		var p := cell_to_minimap(_world.world_to_cell_f(unit.global_position) + Vector2(0.5, 0.5))
+		draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)),
+			OWN_UNIT if unit.team == Unit.PLAYER_TEAM else ENEMY_UNIT)
+	_draw_camera_frame()
+
+
+func _draw_camera_frame() -> void:
+	var half := get_viewport().get_visible_rect().size * 0.5 / _camera.zoom
+	var c := _camera.global_position
+	var corners := [c + Vector2(-half.x, -half.y), c + Vector2(half.x, -half.y),
+		c + Vector2(half.x, half.y), c + Vector2(-half.x, half.y)]
+	var pts := PackedVector2Array()
+	for w: Vector2 in corners:
+		pts.append(cell_to_minimap(_world.world_to_cell_f(w) + Vector2(0.5, 0.5)))
+	pts.append(pts[0])
+	draw_polyline(pts, Color(1, 1, 1, 0.85), 1.0)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			_dragging = mb.pressed
+			if mb.pressed:
+				camera_requested.emit(_minimap_to_world(mb.position))
+			accept_event()
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			move_requested.emit(_minimap_to_world(mb.position))
+			accept_event()
+	elif event is InputEventMouseMotion and _dragging:
+		camera_requested.emit(_minimap_to_world((event as InputEventMouseMotion).position))
+		accept_event()
+
+
+func _minimap_to_world(p: Vector2) -> Vector2:
+	var cell := minimap_to_cell(p) - Vector2(0.5, 0.5)
+	var o := _world.cell_to_world(Vector2i.ZERO)
+	var ex := _world.cell_to_world(Vector2i(1, 0)) - o
+	var ey := _world.cell_to_world(Vector2i(0, 1)) - o
+	return o + ex * cell.x + ey * cell.y

@@ -71,6 +71,20 @@ func _ready() -> void:
 	_hud.command_requested.connect(_on_hud_command)
 	_spawn_bandit_camp()
 
+	_hud.bind_world(_world, _camera)
+	_hud.minimap.camera_requested.connect(func(pos: Vector2) -> void:
+		_camera.global_position = _camera.clamp_to_bounds(pos))
+	_hud.minimap.move_requested.connect(_selection.order_move)
+	_world.fog.visibility_updated.connect(_check_discoveries)
+	_world.fog.update_now()
+
+
+## Announces points of interest the first time a player unit sees them.
+func _check_discoveries() -> void:
+	for poi in _world.get_pois():
+		if not poi.is_discovered and _world.fog.is_visible_cell(poi.cell):
+			_hud.show_message(poi.discover(_ledger))
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"pause"):

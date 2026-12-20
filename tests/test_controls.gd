@@ -60,6 +60,10 @@ func _button(button: MouseButton, world_pos: Vector2, pressed: bool, shift := fa
 
 
 func _click(button: MouseButton, world_pos: Vector2, shift := false, double := false) -> void:
+	# Keep the click in the middle of the screen, never under a HUD panel
+	# (HUD panels rightly swallow clicks).
+	_camera.global_position = world_pos
+	_camera.force_update_scroll()
 	_button(button, world_pos, true, shift, double)
 	_button(button, world_pos, false, shift)
 

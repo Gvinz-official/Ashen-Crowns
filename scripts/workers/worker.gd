@@ -23,6 +23,7 @@ const WORK_STAND_DISTANCE := 16.0
 const CARRY_TEXTURES := {
 	ResourceType.Type.WOOD: preload("res://assets/sprites/units/carry_logs.png"),
 	ResourceType.Type.STONE: preload("res://assets/sprites/units/carry_stone.png"),
+	ResourceType.Type.IRON: preload("res://assets/sprites/units/carry_stone.png"),
 	ResourceType.Type.FOOD: preload("res://assets/sprites/units/carry_food.png"),
 }
 

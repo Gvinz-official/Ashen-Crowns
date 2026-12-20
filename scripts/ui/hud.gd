@@ -22,11 +22,12 @@ const INFO_REFRESH_INTERVAL := 0.25
 const TOAST_SECONDS := 2.5
 ## Resources shown in the top bar, in order.
 const SHOWN_RESOURCES: Array[ResourceType.Type] = [
-	ResourceType.Type.WOOD, ResourceType.Type.STONE, ResourceType.Type.FOOD,
+	ResourceType.Type.WOOD, ResourceType.Type.STONE, ResourceType.Type.IRON, ResourceType.Type.FOOD,
 ]
 const ICONS := {
 	ResourceType.Type.WOOD: preload("res://assets/ui/icon_wood.png"),
 	ResourceType.Type.STONE: preload("res://assets/ui/icon_stone.png"),
+	ResourceType.Type.IRON: preload("res://assets/ui/icon_iron.png"),
 	ResourceType.Type.FOOD: preload("res://assets/ui/icon_food.png"),
 }
 const POPULATION_ICON := preload("res://assets/ui/icon_population.png")
@@ -47,6 +48,8 @@ var _population_manager: PopulationManager
 var _ledger: ResourceLedger
 var _catalog: BuildingCatalog
 var _build_buttons: Array[Button] = []
+var _world: WorldMap
+var _camera: RTSCamera
 
 @onready var _resource_bar: HBoxContainer = %ResourceBar
 @onready var _info_label: Label = %InfoLabel
@@ -60,6 +63,7 @@ var _build_buttons: Array[Button] = []
 @onready var _command_bar: PanelContainer = %CommandBar
 @onready var _command_row: HBoxContainer = %CommandRow
 @onready var _pause_label: Label = %PauseLabel
+@onready var minimap: Minimap = %Minimap
 
 
 func _ready() -> void:
@@ -126,6 +130,13 @@ func set_attack_armed(armed: bool) -> void:
 		_toast.visible = true
 	else:
 		_toast.visible = false
+
+
+## Connects the minimap and the region readout to the world and camera.
+func bind_world(world: WorldMap, camera: RTSCamera) -> void:
+	_world = world
+	_camera = camera
+	minimap.setup(world, camera)
 
 
 ## Highlights the button of the building being placed (-1 = none).
@@ -264,7 +275,12 @@ func _refresh_info() -> void:
 		var reason := _population_manager.get_growth_block_reason()
 		growth = ("Рост: %s" % reason) if reason != "" else ("Рост населения: %d%%" % roundi(_population_manager.growth_progress * 100.0))
 		growth += "   ·   "
-	_info_label.text = "%sМасштаб x%d   ·   FPS %d" % [growth, roundi(_zoom_value), Engine.get_frames_per_second()]
+	var region := ""
+	if _world and _camera:
+		var r := _world.get_region_at(_camera.global_position)
+		if r >= 0:
+			region = Regions.NAMES[r] + "   ·   "
+	_info_label.text = "%s%sМасштаб x%d   ·   FPS %d" % [region, growth, roundi(_zoom_value), Engine.get_frames_per_second()]
 
 
 func _refresh_selection() -> void:

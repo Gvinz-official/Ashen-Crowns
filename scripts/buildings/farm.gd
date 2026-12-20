@@ -20,8 +20,16 @@ func harvest(requested: int) -> int:
 	return maxi(requested, 0)
 
 
+## Fertile soil of the Golden Plains speeds up farming.
+const PLAINS_INTERVAL_FACTOR := 0.7
+
+
+func is_on_fertile_soil() -> bool:
+	return _world != null and _world.map_data.get_terrain(center_cell) == TerrainTypes.Type.PLAINS
+
+
 func get_gather_interval(_worker_default: float) -> float:
-	return data.production_interval
+	return data.production_interval * (PLAINS_INTERVAL_FACTOR if is_on_fertile_soil() else 1.0)
 
 
 func get_worker_count() -> int:
@@ -67,5 +75,8 @@ func get_status_text() -> String:
 		return super.get_status_text()
 	var n := get_worker_count()
 	if n == 0:
-		return "Нет работников — производство стоит"
-	return "Работников %d/%d · 1 еда за %.1f с на работника" % [n, data.max_workers, data.production_interval]
+		return "Нет работников — производство стоит" + (" · плодородная почва" if is_on_fertile_soil() else "")
+	var text := "Работников %d/%d · 1 еда за %.1f с на работника" % [n, data.max_workers, get_gather_interval(0.0)]
+	if is_on_fertile_soil():
+		text += " · плодородная почва"
+	return text
