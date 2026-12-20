@@ -213,6 +213,16 @@ func _append_stand_point(approach: Vector2, focus: Vector2) -> void:
 	append_path_point(focus + offset.normalized() * WORK_STAND_DISTANCE)
 
 
+## A worker at its tree/rock/field keeps its working spot.
+func _can_be_pushed() -> bool:
+	return phase != Phase.GATHERING
+
+
+## Dying releases the farm slot and the construction site.
+func _on_death() -> void:
+	_cancel_task()
+
+
 ## A task's path got blocked with no detour: drop the task and report.
 func _on_path_blocked() -> void:
 	_finish_task("Путь перекрыт")

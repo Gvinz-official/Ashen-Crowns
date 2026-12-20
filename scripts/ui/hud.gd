@@ -8,6 +8,15 @@ extends CanvasLayer
 signal build_requested(index: int)
 ## The player pressed "cancel construction" for `building`.
 signal cancel_construction_requested(building: Building)
+## A unit command button: &"attack_move", &"stop" or &"hold".
+signal command_requested(command: StringName)
+
+## Command buttons for selected soldiers: [id, label, tooltip].
+const COMMANDS := [
+	[&"attack_move", "Атака (Q)", "Атака с движением: следующий клик по земле или врагу"],
+	[&"stop", "Стоп (X)", "Прекратить текущий приказ"],
+	[&"hold", "Держать (H)", "Стоять на месте и бить только тех, кто подошёл вплотную"],
+]
 
 const INFO_REFRESH_INTERVAL := 0.25
 const TOAST_SECONDS := 2.5
@@ -48,6 +57,9 @@ var _build_buttons: Array[Button] = []
 @onready var _cancel_build_button: Button = %CancelBuildButton
 @onready var _build_row: HBoxContainer = %BuildRow
 @onready var _hint_label: Label = %HintLabel
+@onready var _command_bar: PanelContainer = %CommandBar
+@onready var _command_row: HBoxContainer = %CommandRow
+@onready var _pause_label: Label = %PauseLabel
 
 
 func _ready() -> void:
@@ -59,6 +71,17 @@ func _ready() -> void:
 	var pop_box := _make_box(POPULATION_ICON, "Население / жильё")
 	_population_label = pop_box.get_meta(&"amount")
 	(pop_box.get_meta(&"capacity") as Label).queue_free()
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for c in COMMANDS:
+		var button := Button.new()
+		button.text = c[1]
+		button.tooltip_text = c[2]
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(90, 30)
+		_style_button(button)
+		var id: StringName = c[0]
+		button.pressed.connect(func() -> void: command_requested.emit(id))
+		_command_row.add_child(button)
 	_cancel_build_button.pressed.connect(func() -> void:
 		if _selection.size() == 1 and _selection[0] is Building:
 			cancel_construction_requested.emit(_selection[0]))
@@ -87,6 +110,22 @@ func bind_build_menu(catalog: BuildingCatalog, ledger: ResourceLedger) -> void:
 		_build_row.add_child(button)
 		_build_buttons.append(button)
 	_refresh_build_buttons()
+
+
+func set_paused(paused: bool) -> void:
+	_pause_label.visible = paused
+
+
+## While armed, a persistent hint explains how to finish the order.
+func set_attack_armed(armed: bool) -> void:
+	if armed:
+		if _toast_tween:
+			_toast_tween.kill()
+		_toast.text = "Атака с движением: щёлкните по земле или врагу  ·  Esc — отмена"
+		_toast.modulate.a = 1.0
+		_toast.visible = true
+	else:
+		_toast.visible = false
 
 
 ## Highlights the button of the building being placed (-1 = none).
@@ -181,12 +220,16 @@ func show_selection(selection: Array[Node2D]) -> void:
 	_refresh_selection()
 
 
+func is_command_bar_visible() -> bool:
+	return _command_bar.visible
+
+
 ## Updates the controls hint for the active mouse scheme.
 func set_control_scheme(left_click_orders: bool) -> void:
 	_left_click_orders = left_click_orders
-	_hint_label.text = ("ЛКМ — выбрать / приказ  ·  ПКМ — снять выбор  ·  рамка — выделить группу  ·  Shift — добавить  ·  F2 — схема мыши"
+	_hint_label.text = ("ЛКМ — выбрать / приказ  ·  ПКМ — снять выбор  ·  рамка — группа  ·  Ctrl+1–9 — отряды  ·  Q X H — команды  ·  Пробел — пауза  ·  F2"
 		if left_click_orders else
-		"ЛКМ — выбрать  ·  ПКМ — приказ  ·  рамка — выделить группу  ·  Shift — добавить  ·  F2 — схема мыши")
+		"ЛКМ — выбрать  ·  ПКМ — приказ / атака  ·  рамка — группа  ·  Ctrl+1–9 — отряды  ·  Q X H — команды  ·  Пробел — пауза  ·  F2")
 
 
 func show_message(text: String) -> void:
@@ -225,7 +268,10 @@ func _refresh_info() -> void:
 
 
 func _refresh_selection() -> void:
-	_selection = _selection.filter(func(n: Node2D) -> bool: return is_instance_valid(n))
+	_selection = _selection.filter(func(n: Node2D) -> bool:
+		return is_instance_valid(n) and not (n is Unit and (n as Unit).is_dead))
+	_command_bar.visible = _selection.any(func(n: Node2D) -> bool:
+		return n is Soldier and (n as Unit).team == Unit.PLAYER_TEAM)
 	if _selection.is_empty():
 		_selection_panel.visible = false
 		return

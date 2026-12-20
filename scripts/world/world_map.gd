@@ -213,6 +213,14 @@ func cancel_construction(building: Building) -> bool:
 	return true
 
 
+## Removes props (trees, rocks, bushes) within `radius` cells of `center`,
+## e.g. to make a clearing for a camp.
+func clear_props_around(center: Vector2i, radius: int) -> void:
+	for dy in range(-radius, radius + 1):
+		for dx in range(-radius, radius + 1):
+			_remove_prop_at(center + Vector2i(dx, dy))
+
+
 func get_building_at(cell: Vector2i) -> Building:
 	return _occupancy.get(cell)
 

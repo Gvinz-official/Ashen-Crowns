@@ -7,6 +7,7 @@ extends Resource
 @export var starting_stone: int = 0
 @export var starting_food: int = 50
 @export var starting_workers: int = 3
+@export var starting_soldiers: int = 4
 
 @export_group("Food")
 ## Food eaten per inhabitant per minute of game time.

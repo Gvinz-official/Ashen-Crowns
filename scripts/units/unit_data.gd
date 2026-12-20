@@ -9,3 +9,18 @@ extends Resource
 @export var carry_capacity: int = 0
 ## Seconds of work per gathered resource unit.
 @export var gather_interval: float = 1.0
+
+@export_group("Combat")
+@export var max_health: int = 50
+## Damage per hit before the target's armour (0 = cannot attack).
+@export var attack_damage: int = 0
+## Reach in world pixels between unit positions (melee ~40).
+@export var attack_range: float = 40.0
+## Seconds between hits.
+@export var attack_cooldown: float = 1.2
+## Distance (world pixels) at which idle units notice enemies.
+@export var sight_range: float = 140.0
+## Flat reduction of each incoming hit (a hit always deals at least 1).
+@export var armor: int = 0
+## Short role for the HUD, e.g. "Пехота".
+@export var role: String = ""

@@ -112,7 +112,9 @@ func begin_construction() -> void:
 			sprite.region_enabled = true
 	_overlay = Node2D.new()
 	_overlay.z_index = 1
-	_overlay.draw.connect(_draw_overlay)
+	# Bind the node itself: a draw already queued when the overlay is freed
+	# must not touch the (then null) _overlay member.
+	_overlay.draw.connect(_draw_overlay.bind(_overlay))
 	add_child(_overlay)
 	_apply_construction_look()
 
@@ -178,8 +180,8 @@ func _apply_construction_look() -> void:
 
 
 ## Scaffold posts at the footprint corners and a progress bar.
-func _draw_overlay() -> void:
-	if _world == null:
+func _draw_overlay(canvas: Node2D) -> void:
+	if _world == null or is_constructed or not is_instance_valid(canvas):
 		return
 	var origin := get_footprint_origin()
 	var last := origin + data.footprint - Vector2i.ONE
@@ -193,10 +195,10 @@ func _draw_overlay() -> void:
 	for c: Vector2 in corners:
 		outline.append(c - global_position)
 	outline.append(outline[0])
-	_overlay.draw_polyline(outline, Color(SCAFFOLD_COLOR, 0.8), 1.0)
+	canvas.draw_polyline(outline, Color(SCAFFOLD_COLOR, 0.8), 1.0)
 	var post_h := 14.0 + 20.0 * get_build_ratio()
 	for p in outline.slice(0, 4):
-		_overlay.draw_rect(Rect2(p + Vector2(-1, -post_h), Vector2(2, post_h)), SCAFFOLD_COLOR)
+		canvas.draw_rect(Rect2(p + Vector2(-1, -post_h), Vector2(2, post_h)), SCAFFOLD_COLOR)
 	var top := outline[0].y - post_h - 10.0
-	_overlay.draw_rect(Rect2(-22, top, 44, 5), BAR_BG)
-	_overlay.draw_rect(Rect2(-21, top + 1, 42 * get_build_ratio(), 3), BAR_FILL)
+	canvas.draw_rect(Rect2(-22, top, 44, 5), BAR_BG)
+	canvas.draw_rect(Rect2(-21, top + 1, 42 * get_build_ratio(), 3), BAR_FILL)

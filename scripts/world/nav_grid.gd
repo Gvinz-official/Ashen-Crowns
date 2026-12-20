@@ -106,3 +106,21 @@ func walkable_cells_around(cell: Vector2i, count: int) -> Array[Vector2i]:
 			if result.size() >= count:
 				return result
 	return result
+
+
+## Walkable cell closest to `wanted` (within `max_radius`) that has a path
+## from `start`, or Vector2i(-1, -1). Bounded: one path query per ring cell.
+func nearest_reachable(start: Vector2i, wanted: Vector2i, max_radius: int) -> Vector2i:
+	for r in range(0, max_radius + 1):
+		var ring: Array[Vector2i] = []
+		for dy in range(-r, r + 1):
+			for dx in range(-r, r + 1):
+				var c := wanted + Vector2i(dx, dy)
+				if maxi(absi(dx), absi(dy)) == r and is_walkable(c):
+					ring.append(c)
+		ring.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+			return Vector2(a - wanted).length_squared() < Vector2(b - wanted).length_squared())
+		for c in ring:
+			if not find_path(start, c).is_empty():
+				return c
+	return Vector2i(-1, -1)

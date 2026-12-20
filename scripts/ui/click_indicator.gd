@@ -2,14 +2,15 @@ class_name ClickIndicator
 extends Node2D
 ## Short ground animation at the point the player ordered (Dota-style):
 ## four chevrons converge on the point while a ring shrinks and fades.
-## Colour tells the order: move, action (gather/build/work), invalid.
+## Colour tells the order: move, action (gather/build/work), invalid, attack.
 
-enum Kind { MOVE, ACTION, INVALID }
+enum Kind { MOVE, ACTION, INVALID, ATTACK }
 
 const COLORS := {
 	Kind.MOVE: Color(0.55, 0.92, 0.42),
 	Kind.ACTION: Color(0.98, 0.8, 0.32),
 	Kind.INVALID: Color(0.95, 0.32, 0.26),
+	Kind.ATTACK: Color(1.0, 0.45, 0.2),
 }
 const DURATION := 0.5
 ## Iso-squashed ellipse radii at the start of the animation.

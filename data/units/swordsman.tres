@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UnitData" format=3]
+
+[ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Мечник"
+move_speed = 48.0
+max_health = 120
+attack_damage = 12
+attack_range = 40.0
+attack_cooldown = 1.2
+sight_range = 160.0
+armor = 2
+role = "Пехота"

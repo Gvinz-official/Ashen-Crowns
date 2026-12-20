@@ -10,15 +10,18 @@
 [ext_resource type="Script" path="res://scripts/buildings/build_placer.gd" id="8_placer"]
 
 [node name="Main" type="Node"]
+process_mode = 3
 script = ExtResource("1_main")
 
 [node name="ResourceLedger" type="Node" parent="."]
 script = ExtResource("5_ledger")
 
 [node name="PopulationManager" type="Node" parent="."]
+process_mode = 1
 script = ExtResource("7_population")
 
 [node name="World" parent="." instance=ExtResource("2_world")]
+process_mode = 1
 
 [node name="SelectionController" type="Node2D" parent="."]
 script = ExtResource("6_selection")

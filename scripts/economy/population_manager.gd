@@ -1,6 +1,6 @@
 class_name PopulationManager
 extends Node
-## Population of the settlement: counts inhabitants (workers), feeds them
+## Population of the settlement: counts inhabitants (player units), feeds them
 ## from storage and grows the population while there is housing and food.
 ##
 ## Hunger never kills or removes progress: it stops growth and warns the
@@ -31,8 +31,9 @@ func setup(world: WorldMap, ledger: ResourceLedger, economy: EconomySettings, sp
 	_spawn = spawn
 
 
+## Every living player unit (workers and soldiers) is an inhabitant.
 func get_population() -> int:
-	return get_tree().get_nodes_in_group(&"workers").size()
+	return get_tree().get_nodes_in_group(&"player_units").size()
 
 
 func get_capacity() -> int:

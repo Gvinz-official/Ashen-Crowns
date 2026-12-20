@@ -6,6 +6,11 @@ extends Node
 const ECONOMY := preload("res://data/balance/economy.tres")
 const CATALOG := preload("res://data/buildings/catalog.tres")
 const WORKER_SCENE := preload("res://scenes/units/worker.tscn")
+const SWORDSMAN_SCENE := preload("res://scenes/units/swordsman.tscn")
+const BANDIT_SCENE := preload("res://scenes/units/bandit.tscn")
+## Test enemy: a bandit camp in the forest (offset from the map centre).
+const BANDIT_CAMP_OFFSET := Vector2i(-13, -12)
+const BANDIT_COUNT := 4
 ## Starting layout: scene and offset (cells) from the map centre.
 const STARTING_BUILDINGS := [
 	[preload("res://scenes/buildings/town_hall.tscn"), Vector2i(0, 0)],
@@ -60,6 +65,49 @@ func _ready() -> void:
 	_placer.notified.connect(_hud.show_message)
 	_placer.site_placed.connect(_on_site_placed)
 
+	_selection.focus_requested.connect(func(pos: Vector2) -> void:
+		_camera.global_position = _camera.clamp_to_bounds(pos))
+	_selection.attack_mode_changed.connect(_hud.set_attack_armed)
+	_hud.command_requested.connect(_on_hud_command)
+	_spawn_bandit_camp()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"pause"):
+		set_paused(not get_tree().paused)
+		get_viewport().set_input_as_handled()
+
+
+## Space: freezes the world (units, economy); camera, HUD and selection
+## keep working so the player can look around and give orders.
+func set_paused(paused: bool) -> void:
+	get_tree().paused = paused
+	_hud.set_paused(paused)
+
+
+func _on_hud_command(command: StringName) -> void:
+	match command:
+		&"attack_move":
+			_selection.arm_attack_move()
+		&"stop":
+			_selection.command_stop()
+		&"hold":
+			_selection.command_hold()
+
+
+## The camp sits on the reachable cell closest to BANDIT_CAMP_OFFSET (dense
+## forest can enclose pockets nobody can walk into), in a small clearing.
+func _spawn_bandit_camp() -> void:
+	var start := _world.get_cells_around(_town_hall, _world.get_center_cell())[0]
+	var wanted := _world.get_center_cell() + BANDIT_CAMP_OFFSET
+	var camp := _world.nav.nearest_reachable(start, wanted, 10)
+	if camp == Vector2i(-1, -1):
+		push_warning("No reachable spot for the bandit camp")
+		return
+	_world.clear_props_around(camp, 2)
+	for cell in _world.nav.walkable_cells_around(camp, BANDIT_COUNT):
+		_world.spawn_unit(BANDIT_SCENE, cell)
+
 
 ## A new site is built by the selected workers, if any.
 func _on_site_placed(site: Building) -> void:
@@ -89,6 +137,8 @@ func _spawn_starting_settlement() -> void:
 	_add_starting(ResourceType.Type.FOOD, ECONOMY.starting_food)
 	for i in ECONOMY.starting_workers:
 		_spawn_inhabitant()
+	for i in ECONOMY.starting_soldiers:
+		_spawn_inhabitant(SWORDSMAN_SCENE)
 
 
 func _add_starting(type: ResourceType.Type, amount: int) -> void:
@@ -101,17 +151,17 @@ func _update_storage_capacity() -> void:
 		_ledger.set_capacity(type, _world.get_storage_capacity(type))
 
 
-## Creates one worker next to the Town Hall (start and population growth).
-func _spawn_inhabitant() -> void:
+## Creates one unit next to the Town Hall (start and population growth).
+func _spawn_inhabitant(scene: PackedScene = WORKER_SCENE) -> void:
 	var center := _world.get_center_cell()
 	var cells := _world.get_cells_around(_town_hall, center + Vector2i(3, 3))
 	var occupied := {}
-	for w in get_tree().get_nodes_in_group(&"workers"):
+	for w in get_tree().get_nodes_in_group(&"player_units"):
 		occupied[(w as Unit).get_cell()] = true
 	var cell: Vector2i = cells[0]
 	for c in cells:
 		if not occupied.has(c):
 			cell = c
 			break
-	var worker := _world.spawn_unit(WORKER_SCENE, cell)
-	worker.notified.connect(_hud.show_unit_message)
+	var unit := _world.spawn_unit(scene, cell)
+	unit.notified.connect(_hud.show_unit_message)

@@ -11,9 +11,14 @@ extends Node2D
 ##     units selected gives a context order; RMB deselects.
 ##   RMB orders (Warcraft III): LMB selects, RMB gives a context order.
 ##
-## Context orders for workers: construction site -> build, tree/rock ->
-## gather, farm -> work the field, storage while carrying -> deliver,
-## anything else -> move (units spread over neighbouring cells).
+## Context orders: enemy -> soldiers attack; construction site -> workers
+## build; tree/rock -> gather; farm -> work the field; storage while
+## carrying -> deliver; anything else -> move (spread over cells).
+##
+## Commands: Q then click = attack-move, X = stop, H = hold position.
+## Control groups: Ctrl+1..9 assigns, 1..9 selects, pressing twice
+## quickly centres the camera on the group. Only player units take orders;
+## clicking an enemy just shows its info.
 ##
 ## Uses _unhandled_input so clicks on HUD panels never reach the world.
 
@@ -21,10 +26,14 @@ extends Node2D
 signal selection_changed(selection: Array[Node2D])
 signal scheme_changed(left_click_orders: bool)
 signal notified(text: String)
+## The camera should look at `world_pos` (double-tapped control group).
+signal focus_requested(world_pos: Vector2)
+signal attack_mode_changed(armed: bool)
 
 const SETTINGS := preload("res://data/settings/controls.tres")
 const BOX_FILL := Color(0.9, 0.78, 0.45, 0.12)
 const BOX_LINE := Color(0.95, 0.82, 0.45, 0.9)
+const GROUP_DOUBLE_TAP := 0.4
 
 var left_click_orders: bool = SETTINGS.left_click_orders
 
@@ -35,6 +44,11 @@ var _dragging: bool = false
 var _press_screen: Vector2
 var _press_double: bool = false
 var _drag_screen: Vector2
+var _groups: Dictionary = {}      # int -> Array[Unit]
+var _last_group: int = -1
+var _last_group_time: float = -10.0
+## Q pressed: the next click is an attack-move (or attack on an enemy).
+var _attack_armed: bool = false
 
 
 func setup(world: WorldMap) -> void:
@@ -61,6 +75,86 @@ func get_selected_units() -> Array[Unit]:
 	return units
 
 
+## Selected units that obey the player.
+func get_own_units() -> Array[Unit]:
+	var units: Array[Unit] = []
+	for u in get_selected_units():
+		if u.team == Unit.PLAYER_TEAM:
+			units.append(u)
+	return units
+
+
+func get_own_soldiers() -> Array[Soldier]:
+	var soldiers: Array[Soldier] = []
+	for u in get_own_units():
+		if u is Soldier:
+			soldiers.append(u)
+	return soldiers
+
+
+func is_attack_armed() -> bool:
+	return _attack_armed
+
+
+## Q: the next click gives an attack-move order.
+func arm_attack_move() -> void:
+	if get_own_soldiers().is_empty():
+		notify_text("Выберите воинов")
+		return
+	_attack_armed = true
+	attack_mode_changed.emit(true)
+
+
+func disarm_attack() -> void:
+	if _attack_armed:
+		_attack_armed = false
+		attack_mode_changed.emit(false)
+
+
+func command_stop() -> void:
+	for s in get_own_soldiers():
+		s.command_stop()
+	for u in get_own_units():
+		if u is Worker:
+			(u as Worker).command_move(u.global_position)
+
+
+func command_hold() -> void:
+	for s in get_own_soldiers():
+		s.command_hold()
+
+
+## Ctrl+N: remember the current own units as group N.
+func assign_group(n: int) -> void:
+	var units := get_own_units()
+	if units.is_empty():
+		return
+	_groups[n] = units.duplicate()
+	notify_text("Группа %d: %d юн." % [n, units.size()])
+
+
+## N: select group N; pressing it twice quickly centres the camera on it.
+func recall_group(n: int) -> void:
+	var alive: Array = (_groups.get(n, []) as Array).filter(
+		func(u: Unit) -> bool: return is_instance_valid(u) and not u.is_dead)
+	_groups[n] = alive
+	if alive.is_empty():
+		return
+	select_units(alive)
+	var now := Time.get_ticks_msec() / 1000.0
+	if n == _last_group and now - _last_group_time <= GROUP_DOUBLE_TAP:
+		var center := Vector2.ZERO
+		for u in alive:
+			center += (u as Unit).global_position
+		focus_requested.emit(center / alive.size())
+	_last_group = n
+	_last_group_time = now
+
+
+func notify_text(text: String) -> void:
+	notified.emit(text)
+
+
 ## Selects exactly `target` (a unit or a building); null clears.
 func select(target: Node2D) -> void:
 	var list: Array[Node2D] = []
@@ -69,13 +163,14 @@ func select(target: Node2D) -> void:
 	_set_selection(list)
 
 
+## Selects player units (enemies are never part of a multi-selection).
 func select_units(units: Array, additive: bool = false) -> void:
 	var list: Array[Node2D] = []
 	if additive:
-		for n in get_selected_units():
+		for n in get_own_units():
 			list.append(n)
 	for u in units:
-		if not list.has(u):
+		if not list.has(u) and (u as Unit).team == Unit.PLAYER_TEAM:
 			list.append(u)
 	_set_selection(list)
 
@@ -104,7 +199,8 @@ func _set_selection(list: Array[Node2D]) -> void:
 func _prune() -> void:
 	var alive: Array[Node2D] = []
 	for n in _selection:
-		if is_instance_valid(n) and not n.is_queued_for_deletion():
+		if is_instance_valid(n) and not n.is_queued_for_deletion() \
+				and not (n is Unit and (n as Unit).is_dead):
 			alive.append(n)
 	if alive.size() != _selection.size():
 		_selection = alive
@@ -114,12 +210,36 @@ func _prune() -> void:
 # --- Input -------------------------------------------------------------------
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		var key := (event as InputEventKey).physical_keycode
+		if key >= KEY_1 and key <= KEY_9:
+			if (event as InputEventKey).ctrl_pressed:
+				assign_group(key - KEY_0)
+			else:
+				recall_group(key - KEY_0)
+			get_viewport().set_input_as_handled()
+			return
+	if event.is_action_pressed(&"attack_move"):
+		arm_attack_move()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed(&"command_stop"):
+		command_stop()
+		get_viewport().set_input_as_handled()
+		return
+	if event.is_action_pressed(&"command_hold"):
+		command_hold()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed(&"toggle_mouse_scheme"):
 		toggle_scheme()
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"selection_clear"):
-		select(null)
+		if _attack_armed:
+			disarm_attack()
+		else:
+			select(null)
 		get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseMotion and _pressing:
@@ -131,6 +251,14 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventMouseButton:
 		return
 	var mb := event as InputEventMouseButton
+	if _attack_armed and (event.is_action_pressed(&"select") or event.is_action_pressed(&"command")):
+		# Armed attack: LMB confirms (RMB too in the RMB scheme), RMB cancels in the LMB scheme.
+		if event.is_action_pressed(&"command") and left_click_orders:
+			disarm_attack()
+		else:
+			_issue_attack_move(_screen_to_world(mb.position))
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed(&"select"):
 		_pressing = true
 		_dragging = false
@@ -150,13 +278,21 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"command"):
 		if left_click_orders:
 			select(null)
-		elif not get_selected_units().is_empty():
+		elif not get_own_units().is_empty():
 			issue_order(_screen_to_world(mb.position), false)
 		get_viewport().set_input_as_handled()
 
 
 func _left_click(world_pos: Vector2, shift: bool, double: bool) -> void:
 	var unit := _world.pick_unit(world_pos)
+	if unit != null and unit.team != Unit.PLAYER_TEAM:
+		# Enemy: with LMB orders and soldiers selected it is an attack,
+		# otherwise just inspect it.
+		if left_click_orders and not get_own_soldiers().is_empty():
+			issue_order(world_pos, false)
+		else:
+			select(unit)
+		return
 	if unit != null:
 		if double:
 			select_units(_units_on_screen_like(unit), shift)
@@ -170,16 +306,32 @@ func _left_click(world_pos: Vector2, shift: bool, double: bool) -> void:
 		else:
 			select(unit)
 		return
-	if left_click_orders and not get_selected_units().is_empty():
+	if left_click_orders and not get_own_units().is_empty():
 		issue_order(world_pos, true)
 		return
 	select(_world.pick_building(world_pos))
 
 
+func _issue_attack_move(world_pos: Vector2) -> void:
+	disarm_attack()
+	var enemy := _world.pick_unit(world_pos)
+	if enemy != null and enemy.team == Unit.PLAYER_TEAM:
+		enemy = null
+	var soldiers := get_own_soldiers()
+	for s in soldiers:
+		if enemy:
+			s.command_attack(enemy)
+		else:
+			s.command_attack_move(world_pos)
+	_world.show_click_marker(world_pos, ClickIndicator.Kind.ATTACK)
+	if enemy:
+		_world.flash_target(enemy)
+
+
 func _box_select(a: Vector2, b: Vector2, additive: bool) -> void:
 	var rect := Rect2(a, Vector2.ZERO).expand(b)
 	var picked: Array = []
-	for node in get_tree().get_nodes_in_group(&"units"):
+	for node in get_tree().get_nodes_in_group(&"player_units"):
 		var unit := node as Unit
 		# Feet or body inside the box.
 		if rect.has_point(unit.global_position) or rect.has_point(unit.global_position + Vector2(0, -10)):
@@ -207,13 +359,25 @@ func _units_on_screen_like(unit: Unit) -> Array:
 ## `building_click_selects` (LMB scheme) a click on a building that gives no
 ## order selects that building instead. Returns true if an order was given.
 func issue_order(world_pos: Vector2, building_click_selects: bool = false) -> bool:
-	var units := get_selected_units()
+	var units := get_own_units()
 	if units.is_empty():
 		return false
 	var workers: Array[Worker] = []
+	var soldiers: Array[Soldier] = []
 	for u in units:
 		if u is Worker:
 			workers.append(u)
+		elif u is Soldier:
+			soldiers.append(u)
+
+	var enemy := _world.pick_unit(world_pos)
+	if enemy != null and enemy.team != Unit.PLAYER_TEAM and not soldiers.is_empty():
+		for s in soldiers:
+			s.command_attack(enemy)
+		_move_others(units, soldiers, enemy.global_position)
+		_world.show_click_marker(world_pos, ClickIndicator.Kind.ATTACK)
+		_world.flash_target(enemy)
+		return true
 
 	var resource := _world.pick_resource(world_pos)
 	if resource != null and not resource.is_depleted() and not workers.is_empty():
@@ -254,10 +418,12 @@ func issue_order(world_pos: Vector2, building_click_selects: bool = false) -> bo
 	return true
 
 
-func _move_others(units: Array[Unit], workers: Array[Worker], world_pos: Vector2) -> void:
+## Units not covered by a specialised order (e.g. soldiers when workers
+## gather) just move towards the spot.
+func _move_others(units: Array[Unit], handled: Array, world_pos: Vector2) -> void:
 	var others: Array[Unit] = []
 	for u in units:
-		if not workers.has(u):
+		if not handled.has(u):
 			others.append(u)
 	if not others.is_empty():
 		_move_group(others, world_pos)

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="UnitData" format=3]
+
+[ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Разбойник"
+move_speed = 46.0
+max_health = 70
+attack_damage = 8
+attack_range = 38.0
+attack_cooldown = 1.5
+sight_range = 150.0
+armor = 1
+role = "Враг"
