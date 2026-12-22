@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_data")
 display_name = "Академия"
+hotkey = "K"
 description = "Исследует технологии: добыча, склады, снаряжение воинов."
 buildable = true
 cost = Dictionary[int, int]({4: 150, 0: 100})

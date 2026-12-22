@@ -5,6 +5,8 @@ extends Resource
 @export var display_name: String = "Building"
 ## One line for tooltips in the build menu.
 @export_multiline var description: String = ""
+## Command-card hotkey: a Latin letter, read by physical key (any layout).
+@export var hotkey: String = ""
 
 @export_group("Construction")
 ## Whether the player can build it from the build menu.

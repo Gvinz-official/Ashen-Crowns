@@ -11,4 +11,4 @@ depleted_texture = ExtResource("3_depleted")
 [node name="Sprite" type="Sprite2D" parent="."]
 texture = ExtResource("2_tex")
 centered = false
-offset = Vector2(-84, -78)
+offset = Vector2(-106, -122)

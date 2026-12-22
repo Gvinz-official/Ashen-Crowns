@@ -11,6 +11,10 @@ extends Resource
 
 @export var display_name: String = "Tech"
 @export_multiline var description: String = ""
+## Command-card hotkey: a Latin letter, read by physical key (any layout).
+@export var hotkey: String = ""
+## Command-card icon (assets/ui/commands).
+@export var icon: Texture2D
 ## Era in which the tech becomes available (1 = Settlers).
 @export var era: int = 1
 @export var cost: Dictionary[ResourceType.Type, int] = {}

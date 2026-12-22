@@ -82,7 +82,8 @@ func _ready() -> void:
 
 	_selection.focus_requested.connect(func(pos: Vector2) -> void:
 		_camera.global_position = _camera.clamp_to_bounds(pos))
-	_selection.attack_mode_changed.connect(_hud.set_attack_armed)
+	_selection.target_mode_changed.connect(_hud.set_target_mode)
+	_hud.select_requested.connect(func(nodes: Array[Node2D]) -> void: _selection.select_units(nodes))
 	_hud.command_requested.connect(_on_hud_command)
 	_spawn_bandit_camp()
 	if spawn_rival:
@@ -118,8 +119,10 @@ func set_paused(paused: bool) -> void:
 
 func _on_hud_command(command: StringName) -> void:
 	match command:
-		&"attack_move":
-			_selection.arm_attack_move()
+		&"attack_move", &"move", &"gather":
+			_selection.arm_target(command)
+		&"return":
+			_selection.command_return()
 		&"stop":
 			_selection.command_stop()
 		&"hold":

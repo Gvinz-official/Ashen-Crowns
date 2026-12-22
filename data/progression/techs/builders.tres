@@ -2,10 +2,13 @@
 
 [ext_resource type="Script" path="res://scripts/progression/tech_data.gd" id="1_script"]
 [ext_resource type="Resource" path="res://data/buildings/academy.tres" id="2_building"]
+[ext_resource type="Texture2D" path="res://assets/ui/commands/build.png" id="icon_tex"]
 
 [resource]
 script = ExtResource("1_script")
 display_name = "Опытные строители"
+hotkey = "B"
+icon = ExtResource("icon_tex")
 description = "Рабочие строят на 30% быстрее."
 era = 2
 cost = Dictionary[int, int]({4: 120, 0: 120})

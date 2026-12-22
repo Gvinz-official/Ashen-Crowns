@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_data")
 display_name = "Склад"
+hotkey = "L"
 footprint = Vector2i(2, 2)
 accepted_resources = Array[int]([0])
 description = "Лесной склад: рабочие сдают сюда дерево. Ставьте у леса."

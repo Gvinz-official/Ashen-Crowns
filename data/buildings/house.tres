@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_data")
 display_name = "Дом"
+hotkey = "H"
 footprint = Vector2i(2, 2)
 population_capacity = 6
 description = "+6 еды: лимит рабочих и войск."

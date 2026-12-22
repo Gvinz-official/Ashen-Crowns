@@ -3,6 +3,8 @@ extends Resource
 ## Balance data for a unit type. Values live in data/units/*.tres.
 
 @export var display_name: String = "Unit"
+## Command-card hotkey: a Latin letter, read by physical key (any layout).
+@export var hotkey: String = ""
 
 @export_group("Training")
 ## Resources spent when queued in a building (refunded on cancel).

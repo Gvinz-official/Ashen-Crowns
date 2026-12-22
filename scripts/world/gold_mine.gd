@@ -11,7 +11,7 @@ signal depleted(mine: GoldMine)
 
 const FOOTPRINT := Vector2i(3, 3)
 ## Entrance, relative to the mine's centre (matches the sprite's door).
-const ENTRANCE_OFFSET := Vector2(6, 14)
+const ENTRANCE_OFFSET := Vector2(-19, 5)
 
 @export var amount: int = 8000
 @export var gold_per_trip: int = 10

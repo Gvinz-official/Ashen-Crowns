@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_data")
 display_name = "Рабочий"
+hotkey = "R"
 move_speed = 52.0
 carry_capacity = 10
 gather_interval = 1.0

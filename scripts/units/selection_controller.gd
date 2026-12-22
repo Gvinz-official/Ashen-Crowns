@@ -15,7 +15,9 @@ extends Node2D
 ## gather; construction site -> build; storage while carrying -> deliver;
 ## anything else -> move (spread over cells).
 ##
-## Commands: Q then click = attack-move, X = stop, H = hold position.
+## Commands: Q then click = attack-move, M then click = move (no fighting on
+## the way), G then click = gather, R = return cargo, X = stop, H = hold.
+## The command card in the HUD shows the same orders with these hotkeys.
 ## Control groups: Ctrl+1..9 assigns, 1..9 selects, pressing twice
 ## quickly centres the camera on the group. Only player units take orders;
 ## clicking an enemy just shows its info.
@@ -28,7 +30,9 @@ signal scheme_changed(left_click_orders: bool)
 signal notified(text: String)
 ## The camera should look at `world_pos` (double-tapped control group).
 signal focus_requested(world_pos: Vector2)
-signal attack_mode_changed(armed: bool)
+## A targeted order waits for its click: &"attack_move", &"move", &"gather"
+## or &"" when none.
+signal target_mode_changed(mode: StringName)
 
 const SETTINGS := preload("res://data/settings/controls.tres")
 const BOX_FILL := Color(0.9, 0.78, 0.45, 0.12)
@@ -47,8 +51,8 @@ var _drag_screen: Vector2
 var _groups: Dictionary = {}      # int -> Array[Unit]
 var _last_group: int = -1
 var _last_group_time: float = -10.0
-## Q pressed: the next click is an attack-move (or attack on an enemy).
-var _attack_armed: bool = false
+## The next click finishes this order (&"" = none); see target_mode_changed.
+var _target_mode: StringName = &""
 
 
 func setup(world: WorldMap) -> void:
@@ -93,22 +97,68 @@ func get_own_soldiers() -> Array[Soldier]:
 
 
 func is_attack_armed() -> bool:
-	return _attack_armed
+	return _target_mode == &"attack_move"
+
+
+func get_target_mode() -> StringName:
+	return _target_mode
 
 
 ## Q: the next click gives an attack-move order.
 func arm_attack_move() -> void:
-	if get_own_soldiers().is_empty():
-		notify_text("Выберите воинов")
-		return
-	_attack_armed = true
-	attack_mode_changed.emit(true)
+	arm_target(&"attack_move")
+
+
+## Arms a targeted order: &"attack_move" (soldiers), &"move" (any own
+## units) or &"gather" (workers). The next click in the world finishes it.
+func arm_target(mode: StringName) -> void:
+	match mode:
+		&"attack_move":
+			if get_own_soldiers().is_empty():
+				notify_text("Выберите воинов")
+				return
+		&"gather":
+			if _own_workers().is_empty():
+				notify_text("Выберите рабочих")
+				return
+		_:
+			if get_own_units().is_empty():
+				return
+	_target_mode = mode
+	target_mode_changed.emit(mode)
 
 
 func disarm_attack() -> void:
-	if _attack_armed:
-		_attack_armed = false
-		attack_mode_changed.emit(false)
+	disarm_target()
+
+
+func disarm_target() -> void:
+	if _target_mode != &"":
+		_target_mode = &""
+		target_mode_changed.emit(&"")
+
+
+func _own_workers() -> Array[Worker]:
+	var workers: Array[Worker] = []
+	for u in get_own_units():
+		if u is Worker:
+			workers.append(u)
+	return workers
+
+
+## R: every selected worker that carries something takes it to the nearest
+## place that accepts it.
+func command_return() -> void:
+	var sent := 0
+	for w in _own_workers():
+		if w.carried_amount <= 0:
+			continue
+		var dropoff := _world.find_dropoff(w.carried_type, w.get_cell())
+		if dropoff != null:
+			w.command_deliver(dropoff)
+			sent += 1
+	if sent == 0:
+		notify_text("Рабочим нечего нести")
 
 
 func command_stop() -> void:
@@ -236,8 +286,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"selection_clear"):
-		if _attack_armed:
-			disarm_attack()
+		if _target_mode != &"":
+			disarm_target()
 		else:
 			select(null)
 		get_viewport().set_input_as_handled()
@@ -251,12 +301,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not event is InputEventMouseButton:
 		return
 	var mb := event as InputEventMouseButton
-	if _attack_armed and (event.is_action_pressed(&"select") or event.is_action_pressed(&"command")):
-		# Armed attack: LMB confirms (RMB too in the RMB scheme), RMB cancels in the LMB scheme.
+	if _target_mode != &"" and (event.is_action_pressed(&"select") or event.is_action_pressed(&"command")):
+		# Armed order: LMB confirms (RMB too in the RMB scheme), RMB cancels in the LMB scheme.
 		if event.is_action_pressed(&"command") and left_click_orders:
-			disarm_attack()
+			disarm_target()
 		else:
-			_issue_attack_move(_screen_to_world(mb.position))
+			_issue_targeted(_screen_to_world(mb.position))
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed(&"select"):
@@ -336,8 +386,29 @@ func _set_rally(building: Building, world_pos: Vector2) -> void:
 	notify_text("Точка сбора установлена")
 
 
+func _issue_targeted(world_pos: Vector2) -> void:
+	match _target_mode:
+		&"attack_move":
+			_issue_attack_move(world_pos)
+		&"move":
+			disarm_target()
+			order_move(world_pos)
+		&"gather":
+			var source: Node2D = _world.pick_gold_mine(world_pos)
+			if source == null or (source as GoldMine).is_depleted():
+				source = _world.pick_resource(world_pos)
+			if source == null or source.is_depleted():
+				notify_text("Укажите золотую шахту или дерево")
+				return
+			disarm_target()
+			for w in _own_workers():
+				w.command_gather(source)
+			_world.show_click_marker(world_pos, ClickIndicator.Kind.ACTION)
+			_world.flash_target(source)
+
+
 func _issue_attack_move(world_pos: Vector2) -> void:
-	disarm_attack()
+	disarm_target()
 	var enemy := _world.pick_unit(world_pos)
 	if enemy != null and enemy.team == Unit.PLAYER_TEAM:
 		enemy = null

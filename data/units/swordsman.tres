@@ -5,6 +5,7 @@
 [resource]
 script = ExtResource("1_data")
 display_name = "Мечник"
+hotkey = "M"
 move_speed = 48.0
 max_health = 120
 attack_damage = 12

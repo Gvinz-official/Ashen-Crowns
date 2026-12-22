@@ -2,9 +2,10 @@ extends SceneTree
 ## Dev tool: runs the main scene (with rendering), optionally sends every
 ## worker to work, fast-forwards and saves a screenshot.
 ##   godot --path . --script res://tools/capture_screenshot.gd -- \
-##       <out.png> [zoom=2] [seconds=0] [focus_dx=0] [focus_dy=0] [busy=0]
+##       <out.png> [zoom=2] [seconds=0] [focus_dx=0] [focus_dy=0] [busy=0] [select=worker]
 ## focus_dx/dy are cell offsets from the map centre. busy=1 sends workers to
-## the gold mine and the nearest trees before fast-forwarding.
+## the gold mine and the nearest trees before fast-forwarding. select:
+## worker | soldiers | all | hall | none — what is selected for the shot.
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -17,6 +18,7 @@ func _run() -> void:
 	var seconds := float(args[2]) if args.size() > 2 else 0.0
 	var focus := Vector2i(int(args[3]) if args.size() > 3 else 0, int(args[4]) if args.size() > 4 else 0)
 	var busy := args.size() > 5 and args[5] == "1"
+	var select: String = args[6] if args.size() > 6 else "worker"
 
 	var main := (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
@@ -30,9 +32,18 @@ func _run() -> void:
 		Engine.time_scale = 6.0
 		await create_timer(seconds, true, false, true).timeout
 		Engine.time_scale = 1.0
+	var selection := main.get_node("SelectionController") as SelectionController
 	var workers := get_nodes_in_group(&"workers")
-	if not workers.is_empty():
-		(main.get_node("SelectionController") as SelectionController).select(workers[0])
+	match select:
+		"worker":
+			if not workers.is_empty():
+				selection.select(workers[0])
+		"soldiers":
+			selection.select_units(get_nodes_in_group(&"player_units").filter(func(n: Node) -> bool: return n is Soldier))
+		"all":
+			selection.select_units(get_nodes_in_group(&"player_units"))
+		"hall":
+			selection.select(world.get_building_at(world.get_center_cell()))
 	camera.global_position = camera.clamp_to_bounds(world.cell_to_world(world.get_center_cell() + focus))
 	camera.step_zoom(zoom - roundi(camera.get_target_zoom()), Vector2(640, 360))
 	await create_timer(1.0).timeout
