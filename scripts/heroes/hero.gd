@@ -51,6 +51,7 @@ var _cast_unit: Unit
 var _cast_point: Vector2
 var _cast_cell: Vector2i = Vector2i(-1, -1)
 var _death_tween: Tween
+var _health_carry: float = 0.0
 
 
 func _ready() -> void:
@@ -356,6 +357,11 @@ func _process(delta: float) -> void:
 	super._process(delta)
 	if is_dead:
 		return
+	if health < get_max_health():
+		_health_carry += hero_data().health_regen * delta
+		if _health_carry >= 1.0:
+			heal(int(_health_carry))
+			_health_carry -= int(_health_carry)
 	var max_mana := get_max_mana()
 	if mana < max_mana:
 		mana = minf(mana + hero_data().mana_regen * delta, max_mana)

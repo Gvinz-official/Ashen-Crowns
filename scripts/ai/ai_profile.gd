@@ -41,6 +41,29 @@ extends Resource
 ## The wave retreats when this share of it is left.
 @export var retreat_ratio: float = 0.5
 
+@export_group("Heroes")
+## Hero types hired at the altar, in order (stage Э4).
+@export var hero_scenes: Array[PackedScene] = []
+## Game seconds after which hero i may be hired (missing entries: at once).
+@export var hero_hire_times: Array[float] = []
+## A hero below this share of health walks home; it fights again above
+## hero_return_ratio.
+@export var hero_retreat_ratio: float = 0.3
+@export var hero_return_ratio: float = 0.8
+
+@export_group("Creeping")
+## Game seconds before the hero first leads a party against a creep camp.
+@export var creep_start_time: float = 240.0
+## Soldiers that go with the hero (besides the hero).
+@export var creep_party_size: int = 4
+## Hardest camp the party attacks (CampData.Difficulty).
+@export var max_creep_difficulty: int = 2
+## Camps farther than this (cells) from the Town Hall are left alone.
+@export var creep_radius: int = 46
+## Camps this close (cells) to the enemy Town Hall are left alone: a party
+## there would look like an attack.
+@export var creep_keep_away: int = 18
+
 @export_group("Thinking")
 ## Seconds between decisions (the AI never thinks every frame).
 @export var tick_interval: float = 1.0

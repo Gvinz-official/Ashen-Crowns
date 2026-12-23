@@ -4,6 +4,9 @@
 [ext_resource type="PackedScene" path="res://scenes/buildings/house.tscn" id="3_house"]
 [ext_resource type="PackedScene" path="res://scenes/buildings/barracks.tscn" id="4_barracks"]
 [ext_resource type="PackedScene" path="res://scenes/buildings/warehouse.tscn" id="5_warehouse"]
+[ext_resource type="PackedScene" path="res://scenes/buildings/altar.tscn" id="6_altar"]
+[ext_resource type="PackedScene" path="res://scenes/heroes/ash_knight.tscn" id="7_knight"]
+[ext_resource type="PackedScene" path="res://scenes/heroes/dawn_seer.tscn" id="8_seer"]
 
 [resource]
 script = ExtResource("1_profile")
@@ -17,7 +20,7 @@ home_mine_gold = 9000
 target_workers = 8
 gather_weights = Dictionary[int, int]({4: 5, 0: 3})
 gather_radius = 26
-build_order = Array[PackedScene]([ExtResource("3_house"), ExtResource("4_barracks"), ExtResource("3_house"), ExtResource("5_warehouse"), ExtResource("3_house")])
+build_order = Array[PackedScene]([ExtResource("3_house"), ExtResource("4_barracks"), ExtResource("3_house"), ExtResource("6_altar"), ExtResource("5_warehouse"), ExtResource("3_house")])
 builders_per_site = 2
 max_army = 8
 train_queue_size = 2
@@ -26,4 +29,13 @@ first_attack_time = 420.0
 attack_cooldown = 240.0
 attack_army_size = 4
 retreat_ratio = 0.5
+hero_scenes = Array[PackedScene]([ExtResource("7_knight"), ExtResource("8_seer")])
+hero_hire_times = Array[float]([0.0, 720.0])
+hero_retreat_ratio = 0.3
+hero_return_ratio = 0.8
+creep_start_time = 240.0
+creep_party_size = 4
+max_creep_difficulty = 2
+creep_radius = 46
+creep_keep_away = 18
 tick_interval = 1.0

@@ -12,10 +12,15 @@ extends Node
 ##   attacks      after first_attack_time, every attack_cooldown, one
 ##                limited wave of attack_army_size marches on the player's
 ##                Town Hall and retreats when it falls below retreat_ratio
+##   heroes       (stage Э4) hire at the altar, revive the fallen, spend
+##                skill points, cast abilities in a fight, walk home when
+##                badly hurt, march with the attack wave
+##   creeping     in peace the first hero leads a small party against the
+##                nearest easy creep camp for experience and gold
 
 signal notified(text: String)
 
-enum State { PEACE, DEFENDING, ATTACKING }
+enum State { PEACE, DEFENDING, ATTACKING, CREEPING }
 
 const WORKER_SCENE := preload("res://scenes/units/worker.tscn")
 const SWORDSMAN_SCENE := preload("res://scenes/units/swordsman.tscn")
@@ -40,6 +45,12 @@ var elapsed: float = 0.0
 var next_attack_time: float = 0.0
 var wave: Array[Soldier] = []
 var waves_sent: int = 0
+## The camp being cleared and the soldiers sent there (State.CREEPING).
+var creep_camp: CreepCamp
+var creep_party: Array[Soldier] = []
+var camps_cleared: int = 0
+## Heroes walking home to heal.
+var _resting: Array = []
 
 var _world: WorldMap
 var _target: Building           # the player's Town Hall
@@ -102,6 +113,8 @@ func think() -> void:
 	_manage_training()
 	_manage_defense()
 	_manage_attack()
+	_manage_heroes()
+	_manage_creeping()
 
 
 # --- Queries ---------------------------------------------------------------------
@@ -112,6 +125,15 @@ func get_units(script_type: Variant) -> Array:
 		if is_instance_of(node, script_type) and not (node as Unit).is_dead:
 			result.append(node)
 	return result
+
+
+## Soldiers without the heroes (the army counted for training and waves).
+func get_army() -> Array:
+	return get_units(Soldier).filter(func(s: Soldier) -> bool: return not s is Hero)
+
+
+func get_heroes() -> Array[Hero]:
+	return _world.get_heroes(profile.team)
 
 
 func get_buildings() -> Array[Building]:
@@ -242,7 +264,7 @@ func _manage_training() -> void:
 	for b in get_buildings():
 		if not b.can_train() or not b.data.trains.has(SWORDSMAN_SCENE):
 			continue
-		var army := get_units(Soldier).size() + _queued(b, SWORDSMAN_SCENE)
+		var army := get_army().size() + _queued(b, SWORDSMAN_SCENE)
 		if army < profile.max_army and b.queue.size() < profile.train_queue_size:
 			b.enqueue(SWORDSMAN_SCENE)
 
@@ -275,8 +297,10 @@ func _manage_defense() -> void:
 	if state == State.PEACE:
 		state = State.DEFENDING
 	for s: Soldier in get_units(Soldier):
-		if state == State.ATTACKING and wave.has(s):
-			continue   # the wave keeps marching; the rest defends
+		if (state == State.ATTACKING and (wave.has(s) or s is Hero)) or (state == State.CREEPING and creep_party.has(s)):
+			continue   # the wave keeps marching, the party creeping; the rest defends
+		if s is Hero and _resting.has(s):
+			continue
 		if s.target == null or not is_instance_valid(s.target) or s.target.is_dead:
 			s.command_attack(_nearest(s, threats))
 
@@ -300,9 +324,9 @@ func _manage_attack() -> void:
 	if state == State.ATTACKING:
 		_update_wave()
 		return
-	if state == State.DEFENDING or elapsed < next_attack_time or not is_instance_valid(_target):
+	if state in [State.DEFENDING, State.CREEPING] or elapsed < next_attack_time or not is_instance_valid(_target):
 		return
-	var ready := get_units(Soldier).filter(func(s: Soldier) -> bool: return s.order == Soldier.Order.IDLE)
+	var ready := get_army().filter(func(s: Soldier) -> bool: return s.order == Soldier.Order.IDLE)
 	if ready.size() < profile.attack_army_size:
 		return
 	wave.clear()
@@ -310,6 +334,8 @@ func _manage_attack() -> void:
 		wave.append(ready[i])
 	for s in wave:
 		s.command_attack_move(_target.global_position)
+	for h in _ready_heroes():
+		h.command_attack_move(_target.global_position)   # heroes lead the wave
 	state = State.ATTACKING
 	waves_sent += 1
 	_wave_idle = 0.0
@@ -321,6 +347,9 @@ func _update_wave() -> void:
 	if wave.size() <= floori(profile.attack_army_size * profile.retreat_ratio):
 		_retreat("%s отступает" % profile.faction_name)
 		return
+	for h in _ready_heroes():
+		if h.order == Soldier.Order.IDLE and h.target == null and _wave_idle == 0.0:
+			h.command_attack_move(_target.global_position)   # back on the march after a spell
 	var idle := wave.all(func(s: Soldier) -> bool: return s.order == Soldier.Order.IDLE and s.target == null)
 	_wave_idle = _wave_idle + profile.tick_interval if idle else 0.0
 	if _wave_idle >= WAVE_IDLE_RETURN:
@@ -330,10 +359,226 @@ func _update_wave() -> void:
 func _retreat(message: String) -> void:
 	for s in wave:
 		s.command_move(_guard_point())
+	for h in _ready_heroes():
+		h.command_move(_guard_point())
 	wave.clear()
 	state = State.PEACE
 	if message != "":
 		notified.emit(message)
+
+
+# --- Heroes (stage Э4) ----------------------------------------------------------------
+
+func get_altar() -> Building:
+	for b in get_buildings():
+		if b.is_constructed and b.data.revives_heroes:
+			return b
+	return null
+
+
+## Living heroes that are not walking home to heal.
+func _ready_heroes() -> Array[Hero]:
+	var heroes: Array[Hero] = []
+	for h in get_heroes():
+		if not h.is_dead and not _resting.has(h):
+			heroes.append(h)
+	return heroes
+
+
+func _manage_heroes() -> void:
+	var altar := get_altar()
+	if altar != null:
+		_hire_or_revive(altar)
+	for h in get_heroes():
+		if h.is_dead:
+			_resting.erase(h)
+			continue
+		while h.skill_points > 0 and _learn_next(h):
+			pass
+		var ratio := float(h.health) / h.get_max_health()
+		if _resting.has(h):
+			if ratio >= profile.hero_return_ratio:
+				_resting.erase(h)
+			continue
+		if ratio < profile.hero_retreat_ratio and h.global_position.distance_to(hall.global_position) > 160.0:
+			_resting.append(h)
+			h.command_move(_guard_point())
+			continue
+		if h.get_casting() == null and not h.is_stunned():
+			_try_cast(h)
+
+
+func _hire_or_revive(altar: Building) -> void:
+	for h in get_heroes():
+		if h.is_dead and altar.reviving == null and altar.get_revive_error(h) == "":
+			altar.start_revive(h)
+			return
+	if not altar.queue.is_empty():
+		return
+	var owned := get_heroes().size()
+	if owned >= profile.hero_scenes.size():
+		return
+	var scene := profile.hero_scenes[owned]
+	var wait: float = profile.hero_hire_times[owned] if owned < profile.hero_hire_times.size() else 0.0
+	if elapsed >= wait and altar.get_train_error(scene) == "":
+		altar.enqueue(scene)
+
+
+## Ultimate first, then the least-learned ability that can grow.
+func _learn_next(h: Hero) -> bool:
+	var best: AbilityData = null
+	for a in h.get_abilities():
+		if h.get_learn_error(a) != "":
+			continue
+		if a.ultimate:
+			best = a
+			break
+		if best == null or h.ability_level(a) < h.ability_level(best):
+			best = a
+	return best != null and h.learn(best) == ""
+
+
+## Uses one ability if the fight calls for it. Returns true if cast.
+func _try_cast(h: Hero) -> bool:
+	var enemies: Array[Unit] = []
+	var allies: Array[Unit] = []
+	for u in _world.units_near(h.global_position, maxf(h.data.sight_range, 320.0)):
+		if u.is_dead:
+			continue
+		if h.is_enemy_of(u):
+			enemies.append(u)
+		elif u.team == h.team:
+			allies.append(u)
+	for a in h.get_abilities():
+		if h.get_cast_error(a) != "":
+			continue
+		var lvl := h.ability_level(a)
+		match a.effect:
+			AbilityData.Effect.STRIKE_STUN, AbilityData.Effect.BOLT:
+				var target := _spell_target(h, a, enemies)
+				if target != null and h.command_cast(a, target) == "":
+					return true
+			AbilityData.Effect.HEAL:
+				for u in allies:
+					if u.global_position.distance_to(h.global_position) <= a.cast_range + 60.0 \
+							and u.get_max_health() - u.health >= a.get_amount(lvl) * 0.6 \
+							and float(u.health) / u.get_max_health() < 0.6 and h.command_cast(a, u) == "":
+						return true
+			AbilityData.Effect.BATTLE_CRY:
+				var near_allies := allies.filter(func(u: Unit) -> bool: return u.global_position.distance_to(h.global_position) <= a.radius)
+				var close := enemies.filter(func(u: Unit) -> bool: return u.global_position.distance_to(h.global_position) <= a.radius)
+				if near_allies.size() >= 3 and not close.is_empty() and h.command_cast(a) == "":
+					return true
+			AbilityData.Effect.LAST_STAND:
+				var close := enemies.filter(func(u: Unit) -> bool: return u.global_position.distance_to(h.global_position) <= 120.0)
+				if close.size() >= 2 and float(h.health) / h.get_max_health() < 0.6 and h.command_cast(a) == "":
+					return true
+			AbilityData.Effect.STARFALL:
+				var spot := _cluster(h, a, enemies)
+				if spot != Vector2.INF and h.command_cast(a, null, spot) == "":
+					return true
+	return false
+
+
+## The enemy to hit with a targeted spell: the hero's own target if near,
+## else the weakest enemy hero, else the closest enemy in range.
+func _spell_target(h: Hero, a: AbilityData, enemies: Array[Unit]) -> Unit:
+	var reach := maxf(a.cast_range, h.data.attack_range) + 80.0
+	if is_instance_valid(h.target) and not h.target.is_dead and h.global_position.distance_to(h.target.global_position) <= reach:
+		return h.target
+	var best: Unit = null
+	for u in enemies:
+		var d := h.global_position.distance_to(u.global_position)
+		if d > reach:
+			continue
+		var u_hero := u is Hero
+		var best_hero := best is Hero
+		if best == null or (u_hero and not best_hero) or (u_hero == best_hero
+				and d < h.global_position.distance_to(best.global_position)):
+			best = u
+	return best
+
+
+## Centre of at least 3 enemies within the spell's radius, or Vector2.INF.
+func _cluster(h: Hero, a: AbilityData, enemies: Array[Unit]) -> Vector2:
+	for u in enemies:
+		if h.global_position.distance_to(u.global_position) > a.cast_range:
+			continue
+		var group: Array[Unit] = enemies.filter(func(o: Unit) -> bool: return o.global_position.distance_to(u.global_position) <= a.radius)
+		if group.size() >= 3:
+			var c := Vector2.ZERO
+			for o in group:
+				c += o.global_position
+			return c / group.size()
+	return Vector2.INF
+
+
+# --- Creeping (stage Э4) -------------------------------------------------------------
+
+## The nearest standing camp the party may take on, or null.
+func find_creep_camp() -> CreepCamp:
+	var best: CreepCamp = null
+	var best_d := INF
+	for c in _world.get_camps():
+		if c.is_cleared or c.data.difficulty > profile.max_creep_difficulty:
+			continue
+		if is_instance_valid(_target) and Vector2(c.cell - _target.center_cell).length() < profile.creep_keep_away:
+			continue
+		var d := Vector2(c.cell - hall.center_cell).length()
+		if d <= profile.creep_radius and d < best_d:
+			best_d = d
+			best = c
+	return best
+
+
+func _manage_creeping() -> void:
+	creep_party = creep_party.filter(func(s) -> bool: return is_instance_valid(s) and not s.is_dead)
+	if state == State.CREEPING:
+		_update_creeping()
+		return
+	if state != State.PEACE or elapsed < profile.creep_start_time:
+		return
+	var heroes := _ready_heroes()
+	if heroes.is_empty() or float(heroes[0].health) / heroes[0].get_max_health() < profile.hero_return_ratio:
+		return
+	var ready := get_army().filter(func(s: Soldier) -> bool: return s.order == Soldier.Order.IDLE)
+	if ready.size() < profile.creep_party_size:
+		return
+	var camp := find_creep_camp()
+	if camp == null:
+		return
+	creep_camp = camp
+	creep_party.clear()
+	creep_party.append(heroes[0])
+	for i in profile.creep_party_size:
+		creep_party.append(ready[i])
+	for s in creep_party:
+		s.command_attack_move(camp.get_center())
+	state = State.CREEPING
+
+
+func _update_creeping() -> void:
+	var hero_alive := creep_party.any(func(s: Soldier) -> bool: return s is Hero and not _resting.has(s))
+	if not is_instance_valid(creep_camp) or creep_camp.is_cleared:
+		if is_instance_valid(creep_camp) and creep_camp.is_cleared:
+			camps_cleared += 1
+		_end_creeping()
+		return
+	if not hero_alive or creep_party.size() <= floori((profile.creep_party_size + 1) * 0.5):
+		_end_creeping()   # too costly: give up and go home
+		return
+	for s in creep_party:
+		if s.order == Soldier.Order.IDLE and s.target == null and not _resting.has(s):
+			s.command_attack_move(creep_camp.get_center())   # keep pushing after spells and kills
+
+
+func _end_creeping() -> void:
+	for s in creep_party:
+		if not _resting.has(s):
+			s.command_move(_guard_point())
+	creep_party.clear()
+	creep_camp = null
+	state = State.PEACE
 
 
 static func _data_of(scene: PackedScene) -> BuildingData:

@@ -15,6 +15,9 @@ extends UnitData
 @export var armor_per_level: float = 0.0
 @export var mana_per_level: int = 0
 
+## Health restored per second, always (heroes heal slowly on their own).
+@export var health_regen: float = 0.5
+
 @export_group("Mana")
 @export var max_mana: int = 100
 ## Mana restored per second.
