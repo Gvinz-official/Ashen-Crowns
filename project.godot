@@ -11,6 +11,8 @@ config_version=5
 [application]
 
 config/name="Ashen Crowns"
+config/version="0.9.0"
+config/icon="res://assets/icon.png"
 config/description="Single-player 2D isometric pixel-art RTS / sandbox city-builder set in the world of Asterion."
 run/main_scene="res://scenes/ui/main_menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")

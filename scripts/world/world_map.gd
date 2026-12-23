@@ -19,6 +19,8 @@ signal camp_cleared(camp: CreepCamp, by_team: int)
 signal building_destroyed(building: Building, by_team: int)
 ## Any unit died; `killer` may be null.
 signal unit_died(unit: Unit, killer: Unit)
+## A player unit or building was hit by another team (the «Нас атакуют!» alert).
+signal player_attacked(world_pos: Vector2, is_building: bool)
 
 ## Prop id -> scene. Scenes hold the sprite, its ground pivot and flags.
 const PROP_SCENES := {

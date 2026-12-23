@@ -115,6 +115,8 @@ func _ready() -> void:
 
 	_selection.focus_requested.connect(func(pos: Vector2) -> void:
 		_camera.global_position = _camera.clamp_to_bounds(pos))
+	_world.player_attacked.connect(_on_player_attacked)
+	_hud.bind_idle_workers(_selection)
 	_selection.target_mode_changed.connect(func(mode: StringName) -> void:
 		_hud.set_target_mode(mode, _selection.get_target_hint()))
 	_hud.select_requested.connect(func(nodes: Array[Node2D]) -> void: _selection.select_units(nodes))
@@ -368,6 +370,38 @@ func save_game(slot: String) -> String:
 	var error := SaveGame.save_to_slot(self, slot)
 	_hud.show_message("Игра сохранена" if error == "" else error)
 	return error
+
+
+# --- «Нас атакуют!» ----------------------------------------------------------------
+## A hit on a player unit or building off-screen raises an alert: a message,
+## a horn, a pulsing mark on the minimap. Not again for the same place within
+## ALERT_COOLDOWN game seconds. Home jumps the camera to the last alert.
+const ALERT_COOLDOWN := 20.0
+const ALERT_SPACING := 420.0
+var last_alert_pos: Vector2 = Vector2.INF
+var _last_alert_time: float = -INF
+
+
+func _on_player_attacked(pos: Vector2, is_building: bool) -> void:
+	var view := Rect2(_camera.get_screen_center_position() - get_viewport().get_visible_rect().size / _camera.zoom / 2.0,
+		get_viewport().get_visible_rect().size / _camera.zoom)
+	if view.grow(-40.0).has_point(pos):
+		return   # the player is looking at it
+	var now := _hud.game_time
+	if now - _last_alert_time < ALERT_COOLDOWN and pos.distance_to(last_alert_pos) < ALERT_SPACING:
+		return
+	_last_alert_time = now
+	last_alert_pos = pos
+	_hud.show_message(("Атакована постройка!" if is_building else "Нас атакуют!") + "  ·  Home — показать")
+	AudioManager.ui(&"horn")
+	_hud.minimap.ping(pos)
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key and key.pressed and not key.echo and key.physical_keycode == KEY_HOME and last_alert_pos != Vector2.INF:
+		_camera.global_position = _camera.clamp_to_bounds(last_alert_pos)
+		get_viewport().set_input_as_handled()
 
 
 ## The game is decided: the world freezes under the end screen.

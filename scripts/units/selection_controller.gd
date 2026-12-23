@@ -198,7 +198,109 @@ func command_return() -> void:
 		notify_text("Рабочим нечего нести")
 
 
+# --- Shift order queue -------------------------------------------------------------
+## Shift + order (RMB, or M / Q / G and a click) appends a waypoint instead
+## of replacing the order: each unit carries out its queue one order after
+## another. Kinds: context (what RMB would do there), move, attack_move.
+
+var _queues: Dictionary = {}   # Unit -> Array of [kind, world_pos]
+const QUEUE_LIMIT := 12
+
+
+func queue_order(units: Array, kind: StringName, world_pos: Vector2) -> void:
+	for u: Unit in units:
+		if not _queues.has(u):
+			_queues[u] = []
+		if (_queues[u] as Array).size() < QUEUE_LIMIT:
+			(_queues[u] as Array).append([kind, world_pos])
+	_world.show_click_marker(world_pos, ClickIndicator.Kind.MOVE)
+	_run_queues()
+
+
+func clear_queues(units: Array) -> void:
+	for u in units:
+		_queues.erase(u)
+
+
+func get_queue(unit: Unit) -> Array:
+	return _queues.get(unit, [])
+
+
+func _process(_delta: float) -> void:
+	if not _queues.is_empty():
+		_run_queues()
+
+
+func _run_queues() -> void:
+	for u in _queues.keys():
+		if not is_instance_valid(u) or (u as Unit).is_dead:
+			_queues.erase(u)
+			continue
+		var q: Array = _queues[u]
+		if q.is_empty():
+			_queues.erase(u)
+			continue
+		if _is_order_done(u):
+			var entry: Array = q.pop_front()
+			_run_entry(u, entry[0], entry[1])
+
+
+## Whether `unit` has finished what it was doing (so the next waypoint may go).
+static func _is_order_done(unit: Unit) -> bool:
+	if unit.is_moving():
+		return false
+	if unit is Soldier:
+		var s := unit as Soldier
+		return s.target == null and s.siege == null
+	if unit is Worker:
+		return (unit as Worker).phase == Worker.Phase.IDLE
+	return true
+
+
+func _run_entry(unit: Unit, kind: StringName, pos: Vector2) -> void:
+	match kind:
+		&"move":
+			unit.command_move(pos)
+		&"attack_move":
+			if unit is Soldier:
+				(unit as Soldier).command_attack_move(pos)
+			else:
+				unit.command_move(pos)
+		_:
+			issue_order(pos, false, [unit])
+
+
+# --- Idle workers (F8) -----------------------------------------------------------------
+
+var _idle_index: int = 0
+
+
+## Player workers with nothing to do (not inside a mine, not walking).
+func get_idle_workers() -> Array[Worker]:
+	var out: Array[Worker] = []
+	for node in get_tree().get_nodes_in_group(&"workers"):
+		var w := node as Worker
+		if w and w.team == Unit.PLAYER_TEAM and not w.is_dead and w.phase == Worker.Phase.IDLE \
+				and not w.is_moving() and not _queues.has(w):
+			out.append(w)
+	return out
+
+
+## Selects the next idle worker and shows it (F8 / the «Бездельники» button).
+func select_idle_worker() -> Worker:
+	var idle := get_idle_workers()
+	if idle.is_empty():
+		notify_text("Все рабочие заняты")
+		return null
+	_idle_index = (_idle_index + 1) % idle.size()
+	var w := idle[_idle_index]
+	select(w)
+	focus_requested.emit(w.global_position)
+	return w
+
+
 func command_stop() -> void:
+	clear_queues(get_own_units())
 	for s in get_own_soldiers():
 		s.command_stop()
 	for u in get_own_units():
@@ -207,6 +309,7 @@ func command_stop() -> void:
 
 
 func command_hold() -> void:
+	clear_queues(get_own_units())
 	for s in get_own_soldiers():
 		s.command_hold()
 
@@ -303,6 +406,10 @@ func _prune() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key := (event as InputEventKey).physical_keycode
+		if key == KEY_F8:
+			select_idle_worker()
+			get_viewport().set_input_as_handled()
+			return
 		if key >= KEY_1 and key <= KEY_9:
 			if (event as InputEventKey).ctrl_pressed:
 				assign_group(key - KEY_0)
@@ -346,7 +453,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Armed order: LMB confirms (RMB too in the RMB scheme), RMB cancels in the LMB scheme.
 		if event.is_action_pressed(&"command") and left_click_orders:
 			disarm_target()
+		elif mb.shift_pressed and _target_mode in [&"move", &"attack_move", &"gather"]:
+			var kind: StringName = &"context" if _target_mode == &"gather" else _target_mode
+			queue_order(get_own_units(), kind, _screen_to_world(mb.position))
+			disarm_target()
 		else:
+			clear_queues(get_own_units())
 			_issue_targeted(_screen_to_world(mb.position))
 		get_viewport().set_input_as_handled()
 		return
@@ -370,7 +482,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		if left_click_orders:
 			select(null)
 		elif not get_own_units().is_empty():
-			issue_order(_screen_to_world(mb.position), false)
+			if mb.shift_pressed:
+				queue_order(get_own_units(), &"context", _screen_to_world(mb.position))
+			else:
+				clear_queues(get_own_units())
+				issue_order(_screen_to_world(mb.position), false)
 		elif _selected_trainer() != null:
 			_set_rally(_selected_trainer(), _screen_to_world(mb.position))
 		get_viewport().set_input_as_handled()
@@ -528,8 +644,10 @@ func _units_on_screen_like(unit: Unit) -> Array:
 ## Context order at `world_pos` for every selected unit. With
 ## `building_click_selects` (LMB scheme) a click on a building that gives no
 ## order selects that building instead. Returns true if an order was given.
-func issue_order(world_pos: Vector2, building_click_selects: bool = false) -> bool:
-	var units := get_own_units()
+func issue_order(world_pos: Vector2, building_click_selects: bool = false, only: Array = []) -> bool:
+	var units: Array[Unit] = get_own_units()
+	if not only.is_empty():
+		units.assign(only)
 	if units.is_empty():
 		return false
 	var workers: Array[Worker] = []

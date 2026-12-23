@@ -132,6 +132,8 @@ func take_damage(amount: int, source: Unit = null) -> int:
 	var dealt := maxi(amount - get_armor(), 1)
 	if is_instance_valid(source):
 		last_attacker = source
+		if team == Unit.PLAYER_TEAM and source.team != team and _world:
+			_world.player_attacked.emit(global_position, true)
 	health = maxi(health - dealt, 0)
 	_hp_bar.queue_redraw()
 	if health == 0:

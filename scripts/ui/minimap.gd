@@ -88,9 +88,35 @@ func _on_chunks_changed(chunks: Array[Vector2i]) -> void:
 	_texture.update(_image)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	for p: Array in _pings:
+		p[1] -= delta
+	_pings = _pings.filter(func(p: Array) -> bool: return p[1] > 0.0)
 	if _world != null and is_visible_in_tree():
 		queue_redraw()
+
+
+## Alert marks: [world position, seconds left].
+var _pings: Array = []
+const PING_SECONDS := 5.0
+
+
+## A pulsing red ring where the player is being attacked.
+func ping(world_pos: Vector2) -> void:
+	_pings.append([world_pos, PING_SECONDS])
+
+
+func get_ping_count() -> int:
+	return _pings.size()
+
+
+func _draw_pings() -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	for p: Array in _pings:
+		var c := cell_to_minimap(_world.world_to_cell_f(p[0]) + Vector2(0.5, 0.5))
+		var pulse := fposmod(t * 1.6, 1.0)
+		draw_arc(c, 3.0 + pulse * 9.0, 0.0, TAU, 20, Color(1.0, 0.25, 0.2, 1.0 - pulse), 1.5)
+		draw_circle(c, 2.0, Color(1.0, 0.3, 0.25))
 
 
 func _draw() -> void:
@@ -120,6 +146,7 @@ func _draw() -> void:
 		draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)),
 			OWN_UNIT if unit.team == Unit.PLAYER_TEAM else _faction_color(unit.team, ENEMY_UNIT))
 	_draw_event_marks()
+	_draw_pings()
 	_draw_camera_frame()
 
 

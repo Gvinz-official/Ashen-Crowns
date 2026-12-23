@@ -341,7 +341,34 @@ def menu_background():
     save(Image.fromarray(arr, "RGBA"), OUT_UI / "menu_background.png")
 
 
+def app_icon():
+    """256x256 application icon: the ash crown on a dark carved tile."""
+    from generate_buildings_art import crown_sprite
+    from ac_kit import ROOT
+    S = 64
+    img = Image.new("RGBA", (S, S))
+    px = img.load()
+    for y in range(S):
+        for x in range(S):
+            edge = min(x, y, S - 1 - x, S - 1 - y)
+            corner = min(x, S - 1 - x) + min(y, S - 1 - y)
+            if corner < 5:
+                continue
+            if edge == 0:
+                c = rgb("#0c0806")
+            elif edge == 1:
+                c = rgb("#d8b86a") if (x == 1 or y == 1) else rgb("#6e5326")
+            else:
+                d = math.hypot(x - 32, y - 34) / 32
+                c = rgb("#4a1a10") if d < 0.45 else (rgb("#2a120c") if d < 0.75 else rgb("#170c08"))
+            px[x, y] = c + (255,)
+    cr, cp = crown_sprite()
+    img.alpha_composite(cr, (int(32 - cr.width / 2), int(36 - cp[1] + 6)))
+    save(img.resize((256, 256), Image.NEAREST), ROOT / "assets" / "icon.png")
+
+
 def main():
+    app_icon()
     ring(rgb("#e8cc78"), rgb("#8a6a2e"), "selection_ring.png")
     ring(rgb("#e0503c"), rgb("#8a2a20"), "enemy_ring.png")
     poi_icon()

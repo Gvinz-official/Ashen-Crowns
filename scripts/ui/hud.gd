@@ -1351,6 +1351,41 @@ func _tick_tip(delta: float) -> void:
 			_tip_panel.visible = false
 
 
+# --- Idle workers button (F8) ------------------------------------------------------------
+
+var _idle_selection: SelectionController
+var _idle_button: Button
+
+
+func bind_idle_workers(selection: SelectionController) -> void:
+	_idle_selection = selection
+	_idle_button = Button.new()
+	_idle_button.name = "IdleWorkers"
+	_idle_button.focus_mode = Control.FOCUS_NONE
+	_idle_button.icon = load(ICON_DIR % "gather")
+	_idle_button.expand_icon = true
+	_idle_button.add_theme_constant_override(&"icon_max_width", 20)
+	_idle_button.tooltip_text = "Свободные рабочие  [F8]\nЩелчок — выбрать следующего и показать его."
+	UiStyle.style_button(_idle_button, 12)
+	_idle_button.pressed.connect(func() -> void: _idle_selection.select_idle_worker())
+	add_child(_idle_button)
+	_refresh_idle_button()
+
+
+func _refresh_idle_button() -> void:
+	if _idle_button == null:
+		return
+	var n := _idle_selection.get_idle_workers().size()
+	_idle_button.visible = n > 0
+	_idle_button.text = "Без дела: %d  [F8]" % n
+	_idle_button.reset_size()
+	_idle_button.position = Vector2(126, _console.get_global_rect().position.y - _idle_button.size.y - 2)
+
+
+func get_idle_button() -> Button:
+	return _idle_button
+
+
 # --- Controls window (F1) --------------------------------------------------------------
 
 var _controls_panel: PanelContainer
@@ -1388,11 +1423,14 @@ func get_controls() -> Array:
 	for c in UNIT_COMMANDS:
 		rows.append(["Приказы", c[2], c[3].to_lower()])
 	rows.append(["Приказы", "Буквы на кнопках", "у каждой кнопки свой хоткей (в углу кнопки)"])
+	rows.append(["Приказы", "Shift + приказ", "добавить в очередь: идти, потом атаковать, потом рубить…"])
 	rows.append(["Приказы", "Esc", "назад / отмена / снять выбор"])
 	rows.append(["Игра", "Пробел", "пауза"])
 	rows.append(["Игра", "F3", "дипломатия"])
 	rows.append(["Игра", "F10", "меню: сохранения, выход"])
 	rows.append(["Игра", "F5 / F9", "быстрое сохранение / загрузка"])
+	rows.append(["Игра", "F8", "выбрать свободного рабочего"])
+	rows.append(["Игра", "Home", "к месту последней атаки"])
 	rows.append(["Игра", "F1", "это окно"])
 	return rows
 
@@ -1485,6 +1523,7 @@ func _process(delta: float) -> void:
 		_refresh_timer = 0.0
 		_refresh_info()
 		_refresh_selection()
+		_refresh_idle_button()
 		_refresh_build_buttons()
 		_refresh_era()
 		_refresh_hero_bar()
