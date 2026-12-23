@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="AbilityData" format=3]
+
+[ext_resource type="Script" path="res://scripts/heroes/ability_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui/abilities/ember_ward.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Тлеющий покров"
+description = "Аура: свои бойцы в радиусе {radius} получают +{amount} к броне.\nДействует постоянно."
+hotkey = "V"
+icon = ExtResource("2_icon")
+target = 4
+effect = 6
+amount = Array[float]([1.0, 2.0, 3.0])
+duration = Array[float]([0.0, 0.0, 0.0])
+mana_cost = Array[int]([0, 0, 0])
+cooldown = 0.0
+radius = 190.0
+color = Color(0.9, 0.35, 0.25, 1)

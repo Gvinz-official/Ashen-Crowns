@@ -73,7 +73,8 @@ func _squad(near: Vector2i, count: int) -> Array[Soldier]:
 func _run() -> void:
 	print("World event tests (milestone 7.4)")
 	_main = (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
-	_main.spawn_events = false   # started by hand below
+	_main.spawn_events = false
+	_main.spawn_ashen = false   # one rival: the Ashen Order has test_factions.gd   # started by hand below
 	root.add_child(_main)
 	await process_frame
 	await process_frame
@@ -186,7 +187,7 @@ func _run() -> void:
 		% [walker.data.move_speed, walker.get_move_speed()])
 	_check(not outsider.has_buff(&"ash_storm"), "units elsewhere are not affected")
 	var calm := await _wait_until(func() -> bool: return not _ev.active.has(storm), s.storm_duration + 5.0)
-	await _wait(1.0)
+	await _wait(2.0)   # the last storm slow lasts up to 1.5 s
 	_check(calm and _heard("утихла") and not walker.has_buff(&"ash_storm"), "the storm passes and the slow wears off")
 	Engine.time_scale = 1.0
 
@@ -224,7 +225,7 @@ func _run() -> void:
 	var rival: AIController = _main.rival
 	var d: Diplomacy = _main.diplomacy
 	_allow(&"alliance_request")
-	_check(_ev.get_block_reason(&"alliance_request") == "Каменный союз воюет с вами", "at war the Stone Alliance asks nothing")
+	_check(_ev.get_block_reason(&"alliance_request") == "все соседи воюют с вами", "at war the Stone Alliance asks nothing")
 	d.set_stance(rival.profile.team, Diplomacy.Stance.TRUCE)
 	var rel0 := d.get_relation(rival.profile.team)
 	var wood1 := _ledger.get_amount(W)

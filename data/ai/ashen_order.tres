@@ -1,0 +1,67 @@
+[gd_resource type="Resource" script_class="AIProfile" format=3]
+
+[ext_resource type="Script" path="res://scripts/ai/ai_profile.gd" id="1_profile"]
+[ext_resource type="PackedScene" path="res://scenes/buildings/ashen_cell.tscn" id="2_cell"]
+[ext_resource type="PackedScene" path="res://scenes/buildings/fire_sanctum.tscn" id="3_sanctum"]
+[ext_resource type="PackedScene" path="res://scenes/buildings/fire_altar.tscn" id="4_altar"]
+[ext_resource type="PackedScene" path="res://scenes/heroes/ashen_prophet.tscn" id="5_prophet"]
+[ext_resource type="PackedScene" path="res://scenes/buildings/ashen_temple.tscn" id="6_temple"]
+[ext_resource type="PackedScene" path="res://scenes/units/acolyte.tscn" id="7_acolyte"]
+[ext_resource type="PackedScene" path="res://scenes/units/fire_priest.tscn" id="8_priest"]
+
+[resource]
+script = ExtResource("1_profile")
+faction_name = "Пепельный орден"
+team = 3
+hall_scene = ExtResource("6_temple")
+worker_scene = ExtResource("7_acolyte")
+army_scenes = Array[PackedScene]([ExtResource("8_priest")])
+starting_resources = Dictionary[int, int]({4: 400, 0: 150})
+starting_workers = 3
+starting_soldiers = 2
+base_clearing_radius = 6
+home_mine_gold = 9000
+target_workers = 8
+gather_weights = Dictionary[int, int]({4: 5, 0: 3})
+gather_radius = 26
+build_order = Array[PackedScene]([ExtResource("2_cell"), ExtResource("3_sanctum"), ExtResource("2_cell"), ExtResource("4_altar"), ExtResource("2_cell")])
+builders_per_site = 2
+max_army = 8
+train_queue_size = 2
+defense_radius = 12
+first_attack_time = 540.0
+attack_cooldown = 270.0
+attack_army_size = 4
+retreat_ratio = 0.5
+hero_scenes = Array[PackedScene]([ExtResource("5_prophet")])
+hero_hire_times = Array[float]([0.0])
+hero_retreat_ratio = 0.3
+hero_return_ratio = 0.8
+creep_start_time = 270.0
+creep_party_size = 4
+max_creep_difficulty = 2
+creep_radius = 46
+creep_keep_away = 18
+start_stance = 0
+start_relation = -25.0
+warn_relation = -20.0
+war_relation = -30.0
+truce_relation = -10.0
+alliance_relation = 60.0
+alliance_min_truce = 180.0
+break_alliance_relation = 30.0
+peace_per_minute = 1.0
+greed_ratio = 1.5
+greed_relation = 20.0
+greed_per_minute = 2.0
+gift_per_ten = 1.0
+gift_max = 15.0
+gift_cooldown = 30.0
+kill_penalty = 2.0
+hero_kill_penalty = 10.0
+help_bonus = 2.0
+betrayal_penalty = 30.0
+war_grace = 90.0
+proposal_cooldown = 60.0
+truce_offer_relation = -20.0
+tick_interval = 1.0

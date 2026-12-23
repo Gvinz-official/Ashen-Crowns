@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="UnitData" format=3]
+
+[ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Огненный жрец"
+hotkey = "P"
+move_speed = 46.0
+max_health = 90
+attack_damage = 10
+attack_range = 130.0
+attack_cooldown = 1.4
+sight_range = 180.0
+armor = 0
+role = "Стрелок-маг"
+cost = Dictionary[int, int]({4: 110, 0: 30})
+train_time = 22.0
+food_cost = 2

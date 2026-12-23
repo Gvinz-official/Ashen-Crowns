@@ -46,6 +46,7 @@ func _new_main(data: Dictionary = {}) -> Node:
 	var main := (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
 	main.spawn_events = false
 	main.load_data = data
+	main.process_mode = Node.PROCESS_MODE_PAUSABLE
 	root.add_child(main)
 	await process_frame
 	await process_frame
@@ -95,7 +96,8 @@ func _facts(main: Node) -> Dictionary:
 	f["relation"] = roundi(d.get_relation(2))
 	f["events"] = main.events.active.map(func(e: Dictionary) -> String: return "%s %s" % [e["id"], e["phase"]])
 	f["stats"] = main.match_rules.stats.duplicate()
-	f["ai"] = "%d %d %d %s" % [main.rival.state, main.rival.waves_sent, main.rival.ledger.get_amount(G), main.rival.home_mine.center_cell]
+	f["ai"] = main.rivals.map(func(ai: AIController) -> String: return "%s %d %d %d %s" % [ai.profile.faction_name, ai.state,
+		ai.waves_sent, ai.ledger.get_amount(G), ai.home_mine.center_cell])
 	return f
 
 
@@ -155,8 +157,9 @@ func _run() -> void:
 	main.match_rules.stats["units_lost"] = 4
 	(main.get_node("HUD") as HUD).game_time = 754.0
 	await _wait(0.3)
+	paused = true   # fights go on otherwise: compare a frozen world
 	var before := _facts(main)
-	_check(before["heroes"].size() == 2 and before["camps"].size() >= 6, "(the game is set up: %d buildings, %d units)" % [before["buildings"].size(), before["units"].size()])
+	_check(before["heroes"].size() == 2 and before["camps"].size() >= 5, "(the game is set up: %d buildings, %d units)" % [before["buildings"].size(), before["units"].size()])
 
 	# --- Saving --------------------------------------------------------------------------------------
 	var error: String = main.save_game("slot_1")
@@ -166,17 +169,19 @@ func _run() -> void:
 	_check(SaveGame.describe_slot("slot_1").begins_with("12:34 · Поселенцы · "), "the menu line shows game time and era (%s)" % SaveGame.describe_slot("slot_1"))
 	var ids: Array = read["data"]["state"]["units"].map(func(u: Dictionary) -> String: return u["id"])
 	_check(ids.size() == before["units"].size() + 1, "every unit has an id in the file, the fallen hero too")
+	_check(read["data"]["state"]["rivals"].size() == 2, "both rival factions are in the file")
 
 	# --- Loading into a fresh scene ---------------------------------------------------------------------
 	main.queue_free()
 	await process_frame
 	await process_frame
 	var loaded := await _new_main(read["data"])
-	await _wait(0.3)
 	var after := _facts(loaded)
 	for key: String in before:
 		_check(str(before[key]) == str(after[key]), "restored: %s" % key + ("" if str(before[key]) == str(after[key])
 			else "\n        before %s\n        after  %s" % [str(before[key]), str(after[key])]))
+	paused = false
+	await _wait(0.3)
 	var w2: WorldMap = loaded.get_node("World")
 	var stump2: ResourceNode = w2._props_by_cell.get(stump_cell)
 	_check(stump2 != null and stump2.is_depleted() and w2.nav.is_walkable(stump_cell), "a felled tree stays a walkable stump")

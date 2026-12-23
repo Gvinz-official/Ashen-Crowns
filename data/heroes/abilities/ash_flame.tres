@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="AbilityData" format=3]
+
+[ext_resource type="Script" path="res://scripts/heroes/ability_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui/abilities/ash_flame.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Пламя пепла"
+description = "Сгусток пепельного огня: {amount} урона врагу издалека.\nМана {mana} · перезарядка {cooldown} с."
+hotkey = "F"
+icon = ExtResource("2_icon")
+target = 0
+effect = 1
+amount = Array[float]([70.0, 115.0, 160.0])
+duration = Array[float]([0.0, 0.0, 0.0])
+mana_cost = Array[int]([55, 65, 75])
+cooldown = 7.0
+cast_range = 240.0
+color = Color(1, 0.55, 0.2, 1)

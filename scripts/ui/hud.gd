@@ -42,8 +42,9 @@ signal cancel_revive_requested(building: Building)
 ## Double click on a hero portrait in the top-left corner.
 signal hero_focus_requested(hero: Hero)
 ## A button of the diplomacy window: &"gift_gold", &"gift_wood", &"truce",
-## &"alliance", &"war", &"break", &"accept", &"decline" (milestone 7.3).
-signal diplomacy_requested(action: StringName)
+## &"alliance", &"war", &"break", &"accept", &"decline" (milestone 7.3),
+## for the faction of `team`.
+signal diplomacy_requested(action: StringName, team: int)
 ## The player answered a question event (milestone 7.4).
 signal event_answered(event: Dictionary, accept: bool)
 ## A click on an event in the list: look at its place.
@@ -146,8 +147,10 @@ var _hero_bar_buttons: Array[Button] = []
 var _hero_bar_heroes: Array[Hero] = []
 # Diplomacy.
 var _diplomacy: Diplomacy
-var _rival: AIController
-var _diplo_button: Button
+var _rival: AIController          # the faction shown in the window
+var _rivals: Array = []
+var _diplo_button: Button          # the first faction's button
+var _diplo_buttons: Array[Button] = []
 var _diplo_panel: PanelContainer
 var _diplo_widgets: Dictionary = {}   # name -> Control
 # World events.
@@ -1006,8 +1009,8 @@ func _refresh_info() -> void:
 	if _world and _camera:
 		var r := _world.get_region_at(_camera.global_position)
 		if r >= 0:
-			region = Regions.NAMES[r] + "   ·   "
-	_info_label.text = "%sМасштаб x%d   ·   FPS %d" % [region, roundi(_zoom_value), Engine.get_frames_per_second()]
+			region = Regions.NAMES[r] + "  ·  "
+	_info_label.text = "%sx%d  ·  FPS %d" % [region, roundi(_zoom_value), Engine.get_frames_per_second()]
 
 
 func _make_box(icon: Texture2D, tooltip: String) -> PanelContainer:
@@ -1305,19 +1308,26 @@ func get_xp_text() -> String:
 
 # --- Diplomacy (milestone 7.3) ------------------------------------------------------------
 
-## Adds the diplomacy button to the top bar and builds the window.
-func bind_diplomacy(diplomacy: Diplomacy, rival: AIController) -> void:
+## One stance button per faction in the top bar, and the window.
+func bind_diplomacy(diplomacy: Diplomacy, rivals: Array) -> void:
 	_diplomacy = diplomacy
-	_rival = rival
-	_diplo_button = Button.new()
-	_diplo_button.focus_mode = Control.FOCUS_NONE
-	_diplo_button.flat = true
-	_diplo_button.add_theme_font_size_override(&"font_size", 14)
-	_diplo_button.tooltip_text = "Дипломатия  [F3]\nОтношения с соседями: подарки, перемирие, союз, война"
-	_diplo_button.pressed.connect(toggle_diplomacy)
+	_rivals = rivals
+	_rival = rivals[0]
 	var bar := _resource_bar.get_parent()
-	bar.add_child(_diplo_button)
-	bar.move_child(_diplo_button, _era_label.get_index() + 1)
+	for i in rivals.size():
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.flat = true
+		b.add_theme_font_size_override(&"font_size", 12)
+		b.tooltip_text = "Дипломатия: %s  [F3]\nПодарки, перемирие, союз, война" % (rivals[i] as AIController).profile.faction_name
+		var index := i
+		b.pressed.connect(func() -> void: show_diplomacy_for(index))
+		bar.add_child(b)
+		bar.move_child(b, _era_label.get_index() + 1 + i)
+		_diplo_buttons.append(b)
+	_diplo_button = _diplo_buttons[0]
+	if rivals.size() > 1:
+		bar.get_node(^"Title").visible = false   # room for one stance button per faction
 	_build_diplomacy_panel()
 	diplomacy.stance_changed.connect(func(_t: int, _s: Diplomacy.Stance) -> void: _refresh_diplomacy())
 	diplomacy.offer_changed.connect(func(_t: int) -> void: _refresh_diplomacy())
@@ -1340,6 +1350,7 @@ func _build_diplomacy_panel() -> void:
 	var title := _diplo_label("Дипломатия — %s" % _rival.profile.faction_name, 16, UiStyle.TEXT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(title)
+	_diplo_widgets[&"title"] = title
 	var close := _diplo_action_button("Закрыть  [F3]", &"")
 	close.pressed.connect(toggle_diplomacy)
 	head.add_child(close)
@@ -1401,9 +1412,20 @@ func _diplo_action_button(text: String, action: StringName) -> Button:
 	UiStyle.style_button(b)
 	if action != &"":
 		b.pressed.connect(func() -> void:
-			diplomacy_requested.emit(action)
+			diplomacy_requested.emit(action, _rival.profile.team)
 			_refresh_diplomacy())
 	return b
+
+
+## Opens the window on faction `index` (a second click on it closes).
+func show_diplomacy_for(index: int) -> void:
+	if is_diplomacy_open() and _rival == _rivals[index]:
+		toggle_diplomacy()
+		return
+	_rival = _rivals[index]
+	if not is_diplomacy_open():
+		_diplo_panel.visible = true
+	_refresh_diplomacy()
 
 
 func toggle_diplomacy() -> void:
@@ -1421,6 +1443,15 @@ func get_diplomacy_button() -> Button:
 	return _diplo_button
 
 
+func get_diplomacy_buttons() -> Array[Button]:
+	return _diplo_buttons
+
+
+## The faction shown in the window.
+func get_diplomacy_rival() -> AIController:
+	return _rival
+
+
 ## The window's button for `action` (tests).
 func get_diplomacy_action(action: StringName) -> Button:
 	return _diplo_widgets.get(action)
@@ -1436,15 +1467,22 @@ func get_diplomacy_text() -> String:
 func _refresh_diplomacy() -> void:
 	if _diplomacy == null or not is_instance_valid(_rival):
 		return
+	for i in _rivals.size():
+		var ai: AIController = _rivals[i]
+		if not is_instance_valid(ai):
+			continue
+		var st := _diplomacy.get_stance(Unit.PLAYER_TEAM, ai.profile.team)
+		var c: Color = Diplomacy.STANCE_COLORS[st]
+		_diplo_buttons[i].text = "%s: %s" % [ai.profile.faction_name, "пал" if ai.defeated else Diplomacy.STANCE_NAMES[st]]
+		_diplo_buttons[i].add_theme_color_override(&"font_color", c if not ai.defeated else Color(0.6, 0.6, 0.6))
+		_diplo_buttons[i].add_theme_color_override(&"font_hover_color", c.lightened(0.3))
 	var team := _rival.profile.team
 	var stance := _diplomacy.get_stance(Unit.PLAYER_TEAM, team)
 	var value := _diplomacy.get_relation(team)
 	var color: Color = Diplomacy.STANCE_COLORS[stance]
-	_diplo_button.text = "%s: %s" % [_rival.profile.faction_name, Diplomacy.STANCE_NAMES[stance]]
-	_diplo_button.add_theme_color_override(&"font_color", color)
-	_diplo_button.add_theme_color_override(&"font_hover_color", color.lightened(0.3))
 	if not is_diplomacy_open():
 		return
+	(_diplo_widgets[&"title"] as Label).text = "Дипломатия — %s" % _rival.profile.faction_name
 	var p := _rival.profile
 	var stance_label := _diplo_widgets[&"stance"] as Label
 	stance_label.text = "Состояние: %s" % Diplomacy.STANCE_NAMES[stance]

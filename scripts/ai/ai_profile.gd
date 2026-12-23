@@ -6,6 +6,12 @@ extends Resource
 ## Team id (0 is the player, 1 the bandits).
 @export var team: int = 2
 
+@export_group("Faction")
+## The faction's own Town Hall, worker and army (trained in this order).
+@export var hall_scene: PackedScene
+@export var worker_scene: PackedScene
+@export var army_scenes: Array[PackedScene] = []
+
 @export_group("Start")
 @export var starting_resources: Dictionary[ResourceType.Type, int] = {}
 @export var starting_workers: int = 3

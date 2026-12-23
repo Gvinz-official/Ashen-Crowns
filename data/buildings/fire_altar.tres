@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="BuildingData" format=3]
+
+[ext_resource type="Script" path="res://scripts/buildings/building_data.gd" id="1_data"]
+[ext_resource type="PackedScene" path="res://scenes/heroes/ashen_prophet.tscn" id="2_prophet"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Алтарь пламени"
+description = "Призывает Пепельного пророка и воскрешает его."
+buildable = true
+cost = Dictionary[int, int]({4: 180, 0: 80})
+build_time = 40.0
+footprint = Vector2i(3, 3)
+trains = Array[PackedScene]([ExtResource("2_prophet")])
+revives_heroes = true
+max_health = 800
+armor = 3

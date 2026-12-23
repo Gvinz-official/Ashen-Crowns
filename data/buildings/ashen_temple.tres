@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BuildingData" format=3]
+
+[ext_resource type="Script" path="res://scripts/buildings/building_data.gd" id="1_data"]
+[ext_resource type="PackedScene" path="res://scenes/units/acolyte.tscn" id="2_acolyte"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Храм пепла"
+footprint = Vector2i(3, 3)
+accepted_resources = Array[int]([0, 4])
+population_capacity = 12
+description = "Сердце Пепельного ордена: принимает золото и дерево, обучает послушников, даёт 12 еды."
+trains = Array[PackedScene]([ExtResource("2_acolyte")])
+max_health = 1500
+armor = 5

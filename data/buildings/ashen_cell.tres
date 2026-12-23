@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="BuildingData" format=3]
+
+[ext_resource type="Script" path="res://scripts/buildings/building_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Келья"
+footprint = Vector2i(2, 2)
+population_capacity = 6
+description = "+6 еды Пепельному ордену."
+buildable = true
+cost = Dictionary[int, int]({4: 50, 0: 50})
+build_time = 20.0
+max_health = 400
+armor = 2

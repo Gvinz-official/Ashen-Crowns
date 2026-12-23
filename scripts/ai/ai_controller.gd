@@ -26,9 +26,6 @@ signal notified(text: String)
 
 enum State { PEACE, DEFENDING, ATTACKING, CREEPING }
 
-const WORKER_SCENE := preload("res://scenes/units/worker.tscn")
-const SWORDSMAN_SCENE := preload("res://scenes/units/swordsman.tscn")
-const TOWN_HALL_SCENE := preload("res://scenes/buildings/town_hall.tscn")
 ## A wave standing idle this long at the target goes home.
 const WAVE_IDLE_RETURN := 30.0
 ## A resource with less free storage than this is not gathered.
@@ -64,6 +61,8 @@ var _offer_truce: bool = false
 
 var _world: WorldMap
 var _target: Building           # the player's Town Hall
+## The town the current wave marches on (the player's or another faction's).
+var wave_target: Building
 var _tick: float = 0.0
 var _wave_idle: float = 0.0
 
@@ -78,14 +77,14 @@ func setup(world: WorldMap, ai_profile: AIProfile, hall_cell: Vector2i, target: 
 	add_child(ledger)
 	world.register_ledger(profile.team, ledger)
 	world.clear_props_around(hall_cell, profile.base_clearing_radius)
-	hall = world.place_building(TOWN_HALL_SCENE, hall_cell, ledger, true, profile.team)
+	hall = world.place_building(profile.hall_scene, hall_cell, ledger, true, profile.team)
 	_place_home_mine()
 	for type: int in profile.starting_resources:
 		ledger.add(type, profile.starting_resources[type])
 	for i in profile.starting_workers:
-		world.spawn_unit(WORKER_SCENE, world.free_cell_near(hall), profile.team)
+		world.spawn_unit(profile.worker_scene, world.free_cell_near(hall), profile.team)
 	for i in profile.starting_soldiers:
-		world.spawn_unit(SWORDSMAN_SCENE, world.free_cell_near(hall), profile.team)
+		world.spawn_unit(profile.army_scenes[0], world.free_cell_near(hall), profile.team)
 	next_attack_time = profile.first_attack_time
 
 
@@ -100,6 +99,7 @@ func restore_state(world: WorldMap, ai_profile: AIProfile, target: Building, ai_
 	world.register_ledger(profile.team, ledger)
 	SaveGame._restore_amounts(ledger, d["ledger"])
 	hall = buildings.get(d["hall"])
+	wave_target = buildings.get(d.get("wave_target", ""))
 	if d["home_mine"] != null:
 		for m in world.get_gold_mines():
 			if m.center_cell == SaveGame._to_vi(d["home_mine"]):
@@ -310,14 +310,27 @@ func _find_source(type: ResourceType.Type) -> Node2D:
 # --- Training ----------------------------------------------------------------------
 
 func _manage_training() -> void:
-	if get_units(Worker).size() + _queued(hall, WORKER_SCENE) < profile.target_workers and hall.queue.is_empty():
-		hall.enqueue(WORKER_SCENE)
+	if get_units(Worker).size() + _queued(hall, profile.worker_scene) < profile.target_workers and hall.queue.is_empty():
+		hall.enqueue(profile.worker_scene)
 	for b in get_buildings():
-		if not b.can_train() or not b.data.trains.has(SWORDSMAN_SCENE):
+		if not b.can_train():
 			continue
-		var army := get_army().size() + _queued(b, SWORDSMAN_SCENE)
-		if army < profile.max_army and b.queue.size() < profile.train_queue_size:
-			b.enqueue(SWORDSMAN_SCENE)
+		for scene in profile.army_scenes:
+			if not b.data.trains.has(scene):
+				continue
+			var army := get_army().size() + _queued_army()
+			if army < profile.max_army and b.queue.size() < profile.train_queue_size:
+				b.enqueue(scene)
+
+
+## Army units waiting in every training queue of the faction.
+func _queued_army() -> int:
+	var total := 0
+	for b in get_buildings():
+		for s in b.queue:
+			if profile.army_scenes.has(s):
+				total += 1
+	return total
 
 
 func _queued(b: Building, scene: PackedScene) -> int:
@@ -379,8 +392,10 @@ func _manage_attack() -> void:
 	if state == State.ATTACKING:
 		_update_wave()
 		return
-	if state in [State.DEFENDING, State.CREEPING] or elapsed < next_attack_time or not is_instance_valid(_target) \
-			or get_stance() != Diplomacy.Stance.WAR:
+	if state in [State.DEFENDING, State.CREEPING] or elapsed < next_attack_time:
+		return
+	var goal := get_attack_target()
+	if goal == null:
 		return
 	var ready := get_army().filter(func(s: Soldier) -> bool: return s.order == Soldier.Order.IDLE)
 	if ready.size() < profile.attack_army_size:
@@ -388,27 +403,45 @@ func _manage_attack() -> void:
 	wave.clear()
 	for i in profile.attack_army_size:
 		wave.append(ready[i])
+	wave_target = goal
 	for s in wave:
-		s.command_attack_move(_target.global_position)
+		s.command_attack_move(goal.global_position)
 	for h in _ready_heroes():
-		h.command_attack_move(_target.global_position)   # heroes lead the wave
+		h.command_attack_move(goal.global_position)   # heroes lead the wave
 	state = State.ATTACKING
 	waves_sent += 1
 	_wave_idle = 0.0
 	next_attack_time = elapsed + profile.attack_cooldown
-	notified.emit("%s выступил в поход на ваше поселение!" % profile.faction_name)
+	if goal.team == Unit.PLAYER_TEAM:
+		notified.emit("%s выступил в поход на ваше поселение!" % profile.faction_name)
+	else:
+		notified.emit("%s идёт войной на %s" % [profile.faction_name, goal.data.display_name.to_lower()])
+
+
+## The nearest standing Town Hall of a team this faction is at war with
+## (the player's or another faction's), or null when at peace with all.
+func get_attack_target() -> Building:
+	var best: Building = null
+	for b in _world.get_buildings():
+		if b.is_destroyed or b.team == profile.team or b.team == Unit.NEUTRAL_TEAM or not _world.are_enemies(profile.team, b.team):
+			continue
+		if not (b.data.trains.size() > 0 and b.data.population_capacity > 0):
+			continue   # only town halls: the heart of a faction
+		if best == null or b.global_position.distance_to(hall.global_position) < best.global_position.distance_to(hall.global_position):
+			best = b
+	return best
 
 
 func _update_wave() -> void:
-	if get_stance() != Diplomacy.Stance.WAR:
-		_retreat("")   # peace was made: the wave goes home
+	if not is_instance_valid(wave_target) or wave_target.is_destroyed or not _world.are_enemies(profile.team, wave_target.team):
+		_retreat("")   # peace was made, or the town fell: the wave goes home
 		return
 	if wave.size() <= floori(profile.attack_army_size * profile.retreat_ratio):
 		_retreat("%s отступает" % profile.faction_name)
 		return
 	for h in _ready_heroes():
 		if h.order == Soldier.Order.IDLE and h.target == null and _wave_idle == 0.0:
-			h.command_attack_move(_target.global_position)   # back on the march after a spell
+			h.command_attack_move(wave_target.global_position)   # back on the march after a spell
 	var idle := wave.all(func(s: Soldier) -> bool: return s.order == Soldier.Order.IDLE and s.target == null)
 	_wave_idle = _wave_idle + profile.tick_interval if idle else 0.0
 	if _wave_idle >= WAVE_IDLE_RETURN:

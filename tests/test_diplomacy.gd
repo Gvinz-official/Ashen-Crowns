@@ -87,7 +87,8 @@ func _heard(fragment: String) -> bool:
 func _run() -> void:
 	print("Diplomacy tests (milestone 7.3)")
 	_main = (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
-	_main.spawn_events = false   # world events have test_events.gd
+	_main.spawn_events = false
+	_main.spawn_ashen = false   # one rival: the Ashen Order has test_factions.gd   # world events have test_events.gd
 	root.add_child(_main)
 	await process_frame
 	await process_frame

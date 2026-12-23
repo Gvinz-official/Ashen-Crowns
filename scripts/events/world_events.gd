@@ -19,7 +19,7 @@ extends Node
 ##   gold_vein         a mine near the player gains gold
 ##   ash_storm         a storm slows every unit in the Ashen Lands
 ##   refugees          refugees ask for shelter (workers, if there is food)
-##   alliance_request  the Stone Alliance (not at war) asks for wood
+##   alliance_request  a faction not at war with the player asks for wood
 
 signal event_started(event: Dictionary)
 signal event_ended(event: Dictionary)
@@ -40,7 +40,7 @@ const EVENTS := {
 	&"gold_vein": ["Золотая жила", &"good"],
 	&"ash_storm": ["Пепельная буря", &"region"],
 	&"refugees": ["Беженцы", &"choice"],
-	&"alliance_request": ["Просьба Каменного союза", &"choice"],
+	&"alliance_request": ["Просьба соседей", &"choice"],
 }
 const KIND_COLORS := {
 	&"threat": Color(0.95, 0.42, 0.32), &"request": Color(0.95, 0.82, 0.4), &"region": Color(0.95, 0.6, 0.3),
@@ -60,17 +60,17 @@ var scheduling: bool = true
 var _world: WorldMap
 var _ledger: ResourceLedger
 var _hall: Building
-var _rival: Node            # AIController (untyped: avoids a load cycle)
+var _rivals: Array = []    # AIControllers (untyped: avoids a load cycle)
 var _rng := RandomNumberGenerator.new()
 var _last_started: Dictionary = {}   # id -> elapsed
 var _storm_tick: float = 0.0
 
 
-func setup(world: WorldMap, ledger: ResourceLedger, hall: Building, rival: Node, event_settings: WorldEventSettings) -> void:
+func setup(world: WorldMap, ledger: ResourceLedger, hall: Building, rivals: Array, event_settings: WorldEventSettings) -> void:
 	_world = world
 	_ledger = ledger
 	_hall = hall
-	_rival = rival
+	_rivals = rivals
 	settings = event_settings
 	_rng.seed = world.map_seed * 7 + 11
 	next_time = settings.first_event_time
@@ -126,9 +126,27 @@ func get_block_reason(id: StringName) -> String:
 		&"refugees", &"alliance_request":
 			if active.any(func(e: Dictionary) -> bool: return EVENTS[e["id"]][1] == &"choice"):
 				return "уже есть вопрос"
-			if id == &"alliance_request" and (not is_instance_valid(_rival) or _rival.call(&"get_stance") == Diplomacy.Stance.WAR):
-				return "Каменный союз воюет с вами"
+			if id == &"alliance_request" and _peaceful_rivals().is_empty():
+				return "все соседи воюют с вами"
 	return ""
+
+
+## Factions standing and not at war with the player (they may ask for help).
+func _peaceful_rivals() -> Array:
+	var result: Array = []
+	for ai: Node in _rivals:
+		if is_instance_valid(ai) and not ai.get(&"defeated") and ai.call(&"get_stance") != Diplomacy.Stance.WAR:
+			result.append(ai)
+	return result
+
+
+## A cell near any rival's Town Hall.
+func _near_rival_town(cell: Vector2i) -> bool:
+	for ai: Node in _rivals:
+		var hall: Building = ai.get(&"hall") if is_instance_valid(ai) else null
+		if is_instance_valid(hall) and Vector2(cell - hall.center_cell).length() < 16.0:
+			return true
+	return false
 
 
 ## The next event by weight among those that may start (never the last one again).
@@ -241,8 +259,7 @@ func _raid_spot() -> Vector2i:
 			continue
 		if Vector2(cell - _hall.center_cell).length() < settings.raid_distance * 0.7:
 			continue
-		var rival_hall: Building = _rival.get(&"hall") if is_instance_valid(_rival) else null
-		if is_instance_valid(rival_hall) and Vector2(cell - rival_hall.center_cell).length() < 16.0:
+		if _near_rival_town(cell):
 			continue
 		return cell
 	return Vector2i(-1, -1)
@@ -361,7 +378,10 @@ func _start_choice(ev: Dictionary) -> bool:
 		ev["accept"] = "Приютить"
 		ev["decline"] = "Отказать"
 	else:
-		text = "Каменный союз просит %d дерева на ремонт стен. Поможете?" % settings.request_wood
+		var asking: Array = _peaceful_rivals()
+		var faction: Node = asking[_rng.randi() % asking.size()]
+		ev["faction"] = faction
+		text = "%s просит %d дерева на ремонт стен. Поможете?" % [(faction.get(&"profile") as AIProfile).faction_name, settings.request_wood]
 		ev["accept"] = "Отправить дерево"
 		ev["decline"] = "Отказать"
 	ev["cell"] = _hall.center_cell
@@ -389,19 +409,23 @@ func answer(ev: Dictionary, accept: bool) -> String:
 				result = "Беженцы ушли"
 		&"alliance_request":
 			var d := _world.diplomacy
-			var team: int = (_rival.get(&"profile") as AIProfile).team if is_instance_valid(_rival) else -1
+			var faction: Node = ev.get("faction")
+			if not is_instance_valid(faction):
+				_end(ev)
+				return ""
+			var profile: AIProfile = faction.get(&"profile")
 			if accept:
 				var cost: Dictionary[ResourceType.Type, int] = {ResourceType.Type.WOOD: settings.request_wood}
 				if _ledger.try_spend(cost):
-					(_rival.get(&"ledger") as ResourceLedger).add(ResourceType.Type.WOOD, settings.request_wood)
-					d.change_relation(team, settings.request_help_relation, "Вы помогли с ремонтом")
-					result = "Каменный союз благодарит за дерево: отношения %+d" % roundi(settings.request_help_relation)
+					(faction.get(&"ledger") as ResourceLedger).add(ResourceType.Type.WOOD, settings.request_wood)
+					d.change_relation(profile.team, settings.request_help_relation, "Вы помогли с ремонтом")
+					result = "%s благодарит за дерево: отношения %+d" % [profile.faction_name, roundi(settings.request_help_relation)]
 				else:
-					d.change_relation(team, settings.request_refuse_relation, "Вы не помогли с ремонтом")
-					result = "Не хватает дерева — Каменный союз разочарован"
+					d.change_relation(profile.team, settings.request_refuse_relation, "Вы не помогли с ремонтом")
+					result = "Не хватает дерева — %s разочарован" % profile.faction_name
 			else:
-				d.change_relation(team, settings.request_refuse_relation, "Вы не помогли с ремонтом")
-				result = "Вы отказали Каменному союзу: отношения %+d" % roundi(settings.request_refuse_relation)
+				d.change_relation(profile.team, settings.request_refuse_relation, "Вы не помогли с ремонтом")
+				result = "Вы отказали в помощи: %s, отношения %+d" % [profile.faction_name, roundi(settings.request_refuse_relation)]
 	ev["answered"] = true
 	_end(ev, result)
 	return result

@@ -14,7 +14,8 @@ extends SceneTree
 ## events — a raid warning and the refugees' question (7.4);
 ## siege — your swordsmen storm the rival's Town Hall (its health shown);
 ## victory — the rival's Town Hall has fallen, the end screen is up;
-## menu — the game menu (F10) with a save in slot 1 (a separate folder).
+## menu — the game menu (F10) with a save in slot 1 (a separate folder);
+## ashen — the Ashen Order's town revealed, a fire priest selected.
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -66,6 +67,18 @@ func _run() -> void:
 			events.elapsed = 1000.0
 			events.start_event(&"raid")
 			events.start_event(&"refugees")
+		"ashen":
+			var ashen: AIController = main.rivals[1]
+			for c in world.nav.walkable_cells_around(world.nav.nearest_walkable(ashen.hall.center_cell + Vector2i(4, 5), 3), 2):
+				(world.spawn_unit(preload("res://scenes/units/swordsman.tscn"), c, Unit.PLAYER_TEAM) as Soldier).command_hold()
+			world.place_building(preload("res://scenes/buildings/fire_sanctum.tscn"), ashen._find_spot(preload("res://data/buildings/fire_sanctum.tres")), ashen.ledger, true, 3)
+			world.place_building(preload("res://scenes/buildings/ashen_cell.tscn"), ashen._find_spot(preload("res://data/buildings/ashen_cell.tres")), ashen.ledger, true, 3)
+			world.spawn_unit(preload("res://scenes/heroes/ashen_prophet.tscn"), world.free_cell_near(ashen.hall), 3)
+			main.diplomacy.set_stance(3, Diplomacy.Stance.TRUCE)
+			world.fog.update_now()
+			await process_frame
+			focus = ashen.hall.center_cell - world.get_center_cell() + Vector2i(1, 2)
+			selection.select(ashen.get_army()[0])
 		"menu":
 			SaveGame.dir = "user://screenshot_saves"
 			main.save_game("slot_1")

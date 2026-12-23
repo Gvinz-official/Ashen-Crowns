@@ -23,9 +23,13 @@ const CAMP_DISTANCE := 4
 ## Mines this close to a Town Hall are home ground (no camp next to a base).
 const HOME_MINE_RADIUS := 12
 const RIVAL_PROFILE := preload("res://data/ai/stone_alliance.tres")
+## The second rival faction in the Ashen Lands.
+const ASHEN_PROFILE := preload("res://data/ai/ashen_order.tres")
 const EVENT_SETTINGS := preload("res://data/events/world_events.tres")
 ## The rival settlement: this far from the centre towards its region anchor.
 const RIVAL_DISTANCE := 0.55
+## The Ashen Order settles deeper in its region (the Ashen Lands are small).
+const ASHEN_DISTANCE := 0.86
 ## Starting layout: scene and offset (cells) from the map centre.
 const STARTING_BUILDINGS := [
 	[preload("res://scenes/buildings/town_hall.tscn"), Vector2i(0, 0)],
@@ -127,17 +131,20 @@ func _ready() -> void:
 		_spawn_bandit_camp()
 		if spawn_rival:
 			_spawn_rival()
+			if spawn_ashen:
+				_spawn_faction(ASHEN_PROFILE, Regions.Region.ASHEN_LANDS, "AshenAI", ASHEN_DISTANCE)
 	diplomacy.notified.connect(_hud.show_message)
 	diplomacy.stance_changed.connect(_on_stance_changed)
 	_hud.diplomacy_requested.connect(_on_diplomacy_action)
-	if rival != null:
-		diplomacy.register_faction(rival)
-		_hud.bind_diplomacy(diplomacy, rival)
+	for ai in rivals:
+		diplomacy.register_faction(ai)
+	if not rivals.is_empty():
+		_hud.bind_diplomacy(diplomacy, rivals)
 	match_rules = MatchRules.new()
 	match_rules.name = "MatchRules"
 	match_rules.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(match_rules)
-	match_rules.setup(_world, _town_hall, _ledger, rival)
+	match_rules.setup(_world, _town_hall, _ledger, rivals)
 	match_rules.notified.connect(_hud.show_message)
 	match_rules.game_over.connect(_on_game_over)
 	_hud.end_screen_closed.connect(func() -> void: get_tree().paused = false)
@@ -150,7 +157,7 @@ func _ready() -> void:
 	events.name = "WorldEvents"
 	events.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(events)
-	events.setup(_world, _ledger, _town_hall, rival, EVENT_SETTINGS)
+	events.setup(_world, _ledger, _town_hall, rivals, EVENT_SETTINGS)
 	events.scheduling = spawn_events
 	events.notified.connect(_hud.show_message)
 	_hud.bind_events(events)
@@ -203,13 +210,17 @@ func _on_hud_command(command: StringName) -> void:
 			_selection.command_hold()
 
 
+## The first rival (the Stone Alliance); all of them are in `rivals`.
 var rival: AIController
+var rivals: Array[AIController] = []
 ## Stances and relations with the other factions (milestone 7.3).
 var diplomacy: Diplomacy
 ## The player's era and researched technologies.
 var progression: Progression
 ## false: no rival faction (tests of other systems run without it).
 @export var spawn_rival: bool = true
+## false: only the Stone Alliance (older suites that count camps or factions).
+@export var spawn_ashen: bool = true
 ## false: no creep camps at the expansion mines (older test suites).
 @export var spawn_creeps: bool = true
 ## false: world events never start on their own (older test suites).
@@ -225,20 +236,29 @@ var match_rules: MatchRules
 ## The Stone Alliance settles in the Iron Mountains, on a spot the player
 ## can reach (and that can reach the player).
 func _spawn_rival() -> void:
-	var anchor := (WorldGenerator.ANCHORS[Regions.Region.IRON_MOUNTAINS] as Vector2) * Vector2(_world.map_data.size)
+	rival = _spawn_faction(RIVAL_PROFILE, Regions.Region.IRON_MOUNTAINS, "RivalAI")
+
+
+## A computer faction settles towards `region`'s anchor on a spot connected
+## by land with the player.
+func _spawn_faction(profile: AIProfile, region: Regions.Region, node_name: String,
+		distance: float = RIVAL_DISTANCE) -> AIController:
+	var anchor := (WorldGenerator.ANCHORS[region] as Vector2) * Vector2(_world.map_data.size)
 	var center := Vector2(_world.get_center_cell())
-	var wanted := Vector2i(center.lerp(anchor, RIVAL_DISTANCE).round())
+	var wanted := Vector2i(center.lerp(anchor, distance).round())
 	var start := _world.free_cell_near(_town_hall)
 	var spot := _world.nav.nearest_reachable(start, wanted, 10)
 	if spot == Vector2i(-1, -1):
-		push_warning("No reachable spot for the rival settlement")
-		return
-	rival = AIController.new()
-	rival.name = "RivalAI"
-	rival.process_mode = Node.PROCESS_MODE_PAUSABLE
-	add_child(rival)
-	rival.setup(_world, RIVAL_PROFILE, spot, _town_hall)
-	rival.notified.connect(_hud.show_message)
+		push_warning("No reachable spot for %s" % profile.faction_name)
+		return null
+	var ai := AIController.new()
+	ai.name = node_name
+	ai.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(ai)
+	ai.setup(_world, profile, spot, _town_hall)
+	ai.notified.connect(_hud.show_message)
+	rivals.append(ai)
+	return ai
 
 
 ## The camp sits on the reachable cell closest to BANDIT_CAMP_OFFSET (dense
@@ -260,9 +280,7 @@ func _spawn_mine_camps() -> void:
 	var start := _world.get_cells_around(_town_hall, _world.get_center_cell())[0]
 	for mine in _world.get_gold_mines():
 		# Home mines stay free: the player's next to the hall, the rival's own.
-		if Vector2(_town_hall.center_cell - mine.center_cell).length() < HOME_MINE_RADIUS \
-				or (rival != null and (mine == rival.home_mine
-					or Vector2(rival.hall.center_cell - mine.center_cell).length() < HOME_MINE_RADIUS)):
+		if Vector2(_town_hall.center_cell - mine.center_cell).length() < HOME_MINE_RADIUS or _is_rival_home(mine):
 			continue
 		var data: CampData = MINE_CAMPS.get(_world.map_data.get_region(mine.center_cell))
 		if data == null:
@@ -275,6 +293,14 @@ func _spawn_mine_camps() -> void:
 			continue
 		_world.clear_props_around(cell, 1)
 		_world.add_camp(data, cell, mine)
+
+
+## A rival's own mine, or one next to a rival's Town Hall.
+func _is_rival_home(mine: GoldMine) -> bool:
+	for ai in rivals:
+		if mine == ai.home_mine or Vector2(ai.hall.center_cell - mine.center_cell).length() < HOME_MINE_RADIUS:
+			return true
+	return false
 
 
 func _on_camp_cleared(camp: CreepCamp, by_team: int) -> void:
@@ -303,27 +329,29 @@ func _on_stance_changed(_team: int, _stance: Diplomacy.Stance) -> void:
 	_world.fog.update_now()
 
 
-## Buttons of the diplomacy window.
-func _on_diplomacy_action(action: StringName) -> void:
-	if rival == null:
+## Buttons of the diplomacy window, for the faction of `team`.
+func _on_diplomacy_action(action: StringName, team: int) -> void:
+	var found := rivals.filter(func(ai: AIController) -> bool: return ai.profile.team == team)
+	if found.is_empty():
 		return
+	var faction: AIController = found[0]
 	var answer := ""
 	match action:
 		&"gift_gold", &"gift_wood":
 			var type := ResourceType.Type.GOLD if action == &"gift_gold" else ResourceType.Type.WOOD
-			var before: float = diplomacy.get_relation(rival.profile.team)
-			answer = rival.receive_gift(type, HUD.GIFT_AMOUNT, _ledger)
+			var before: float = diplomacy.get_relation(faction.profile.team)
+			answer = faction.receive_gift(type, HUD.GIFT_AMOUNT, _ledger)
 			if answer == "":
-				answer = "%s принимает подарок: отношения %+d" % [rival.profile.faction_name,
-					roundi(diplomacy.get_relation(rival.profile.team) - before)]
+				answer = "%s принимает подарок: отношения %+d" % [faction.profile.faction_name,
+					roundi(diplomacy.get_relation(faction.profile.team) - before)]
 		&"truce", &"alliance":
-			answer = rival.propose(action)
+			answer = faction.propose(action)
 		&"war":
-			rival.player_declares_war()
+			faction.player_declares_war()
 		&"break":
-			rival.player_breaks_alliance()
+			faction.player_breaks_alliance()
 		&"accept", &"decline":
-			rival.answer_offer(action == &"accept")
+			faction.answer_offer(action == &"accept")
 	if answer != "":
 		_hud.show_message(answer)
 

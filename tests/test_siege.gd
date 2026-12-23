@@ -77,6 +77,7 @@ func _run() -> void:
 	print("Siege and victory tests")
 	_main = (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
 	_main.spawn_events = false
+	_main.spawn_ashen = false   # one rival: the Ashen Order has test_factions.gd
 	_main.spawn_creeps = false
 	root.add_child(_main)
 	await process_frame
@@ -222,6 +223,7 @@ func _run() -> void:
 
 	# --- Peaceful victory ---------------------------------------------------------------------------------
 	_rules.is_over = false
+	_ai.defeated = false   # as if it still stood: now win by treaty
 	over.clear()
 	var d: Diplomacy = _main.diplomacy
 	d.set_stance(_ai.profile.team, Diplomacy.Stance.ALLIANCE)

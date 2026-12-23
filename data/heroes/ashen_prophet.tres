@@ -1,0 +1,32 @@
+[gd_resource type="Resource" script_class="HeroData" format=3]
+
+[ext_resource type="Script" path="res://scripts/heroes/hero_data.gd" id="1_script"]
+[ext_resource type="Resource" path="res://data/heroes/abilities/ash_flame.tres" id="a0"]
+[ext_resource type="Resource" path="res://data/heroes/abilities/ember_ward.tres" id="a1"]
+[ext_resource type="Resource" path="res://data/heroes/abilities/fire_chant.tres" id="a2"]
+[ext_resource type="Resource" path="res://data/heroes/abilities/fire_rain.tres" id="a3"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Пепельный пророк"
+hotkey = "P"
+role = "Герой-маг"
+attribute = "Мудрость"
+proper_names = Array[String](["Морвен Пеплоглаз", "Тальгор Тлеющий", "Изара Дымная", "Кассиан Сожжённый"])
+cost = Dictionary[int, int]({4: 280, 0: 60})
+train_time = 40.0
+food_cost = 5
+move_speed = 50.0
+max_health = 340
+attack_damage = 18
+attack_range = 120.0
+attack_cooldown = 1.6
+sight_range = 210.0
+armor = 1
+health_per_level = 34
+damage_per_level = 2.2
+armor_per_level = 0.3
+max_mana = 240
+mana_per_level = 24
+mana_regen = 0.9
+abilities = Array[Resource]([ExtResource("a0"), ExtResource("a1"), ExtResource("a2"), ExtResource("a3")])

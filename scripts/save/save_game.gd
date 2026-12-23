@@ -20,7 +20,8 @@ extends RefCounted
 ## it (Main reads SaveGame.pending in its _ready). Not saved: buffs, spells
 ## in flight, selection and control groups.
 
-const VERSION := 1
+## 2: several rival factions (the Ashen Order).
+const VERSION := 2
 const GAME_ID := "ashen_crowns"
 ## Folder of the save files (tests point it elsewhere, never at real saves).
 static var dir := "user://saves"
@@ -170,7 +171,7 @@ static func capture(main: Node) -> Dictionary:
 		"camps": camps.map(func(c: CreepCamp) -> Dictionary: return _capture_camp(c, ids)),
 		"player": {"ledger": _amounts(main.get_node("ResourceLedger")), "hall": ids.get(main._town_hall, ""),
 			"progression": _capture_progression(main.progression)},
-		"rival": _capture_rival(main.rival, ids, camps) if main.rival != null else {},
+		"rivals": main.rivals.map(func(ai: AIController) -> Dictionary: return _capture_rival(ai, ids, camps)),
 		"diplomacy": _capture_diplomacy(main.diplomacy),
 		"events": _capture_events(main.events, ids, camps),
 		"match": _capture_match(main.match_rules),
@@ -271,6 +272,7 @@ static func _capture_rival(ai: AIController, ids: Dictionary, camps: Array) -> D
 	for k: StringName in ai._refused:
 		refused[String(k)] = ai._refused[k]
 	return {
+		"profile": ai.profile.resource_path, "wave_target": ids.get(ai.wave_target, ""),
 		"ledger": _amounts(ai.ledger), "hall": ids.get(ai.hall, ""), "home_mine": _vi(ai.home_mine.center_cell) if ai.home_mine else null,
 		"state": int(ai.state), "elapsed": ai.elapsed, "next_attack": ai.next_attack_time, "waves": ai.waves_sent,
 		"wave": ai.wave.filter(func(s: Variant) -> bool: return is_instance_valid(s) and ids.has(s)).map(func(s: Unit) -> String: return ids[s]),
@@ -364,15 +366,16 @@ static func restore_world(main: Node, data: Dictionary) -> Dictionary:
 		prog.researched[load(path)] = true
 	prog._bonus_cache.clear()
 
-	# The rival's ledger must exist before its buildings are placed.
-	var rival_ledger: ResourceLedger = null
-	if not (st["rival"] as Dictionary).is_empty():
-		rival_ledger = ResourceLedger.new()
-		rival_ledger.name = "Ledger"
+	# Each rival's ledger must exist before its buildings are placed.
+	var ledgers := {Unit.PLAYER_TEAM: player_ledger}
+	for rd: Dictionary in st["rivals"]:
+		var l := ResourceLedger.new()
+		l.name = "Ledger"
+		ledgers[(load(rd["profile"]) as AIProfile).team] = l
 	var buildings := {}
 	for bd: Dictionary in st["buildings"]:
 		var team := int(bd["team"])
-		var ledger := player_ledger if team == Unit.PLAYER_TEAM else rival_ledger
+		var ledger: ResourceLedger = ledgers.get(team, player_ledger)
 		var b := world.place_building(load(bd["scene"]), _to_vi(bd["center"]), ledger, bool(bd["constructed"]), team)
 		if not b.is_constructed:
 			b.build_progress = float(bd["progress"])
@@ -434,14 +437,16 @@ static func restore_world(main: Node, data: Dictionary) -> Dictionary:
 				members.append(units[id])
 		world.adopt_camp(cdata, _to_vi(cd["cell"]), mine, members, bool(cd["cleared"]))
 	main._town_hall = buildings.get(st["player"]["hall"])
-	if rival_ledger != null:
+	for rd: Dictionary in st["rivals"]:
+		var profile: AIProfile = load(rd["profile"])
 		var ai := AIController.new()
-		ai.name = "RivalAI"
+		ai.name = "RivalAI" if main.rivals.is_empty() else "AshenAI"
 		ai.process_mode = Node.PROCESS_MODE_PAUSABLE
 		main.add_child(ai)
-		ai.restore_state(world, load("res://data/ai/stone_alliance.tres"), main._town_hall, rival_ledger, st["rival"], units, buildings)
+		ai.restore_state(world, profile, main._town_hall, ledgers[profile.team], rd, units, buildings)
 		ai.notified.connect(main._hud.show_message)
-		main.rival = ai
+		main.rivals.append(ai)
+	main.rival = main.rivals[0] if not main.rivals.is_empty() else null
 	return {"units": units, "buildings": buildings}
 
 

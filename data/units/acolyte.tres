@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="UnitData" format=3]
+
+[ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Послушник"
+hotkey = "R"
+move_speed = 52.0
+carry_capacity = 10
+gather_interval = 1.0
+max_health = 50
+attack_damage = 0
+sight_range = 120.0
+armor = 0
+role = "Добыча и стройка"
+cost = Dictionary[int, int]({4: 50})
+train_time = 12.0
+food_cost = 1
