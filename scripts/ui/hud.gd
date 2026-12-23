@@ -1837,6 +1837,11 @@ func _build_menu() -> void:
 		get_tree().paused = false
 		get_tree().reload_current_scene())
 	bottom.add_child(restart)
+	var to_menu := _diplo_action_button("Главное меню", &"")
+	to_menu.pressed.connect(func() -> void:
+		get_tree().paused = false
+		get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn"))
+	bottom.add_child(to_menu)
 	var leave := _diplo_action_button("Выйти", &"")
 	leave.pressed.connect(func() -> void: get_tree().quit())
 	bottom.add_child(leave)

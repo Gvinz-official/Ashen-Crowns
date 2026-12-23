@@ -78,6 +78,10 @@ func _ready() -> void:
 	add_child(progression)
 	_world.register_progression(progression)
 	progression.changed.connect(_on_progression_changed)
+	if GameSettings.loaded:   # chosen in the main menu (tests keep the defaults)
+		spawn_ashen = spawn_ashen and GameSettings.rivals >= 2
+		_selection.left_click_orders = GameSettings.left_click_orders
+		_hud.set_control_scheme(GameSettings.left_click_orders)
 	if load_data.is_empty() and not SaveGame.pending.is_empty():
 		load_data = SaveGame.pending   # a save is being loaded
 		SaveGame.pending = {}
@@ -132,7 +136,7 @@ func _ready() -> void:
 		if spawn_rival:
 			_spawn_rival()
 			if spawn_ashen:
-				_spawn_faction(ASHEN_PROFILE, Regions.Region.ASHEN_LANDS, "AshenAI", ASHEN_DISTANCE)
+				_spawn_faction(GameSettings.tune(ASHEN_PROFILE), Regions.Region.ASHEN_LANDS, "AshenAI", ASHEN_DISTANCE)
 	diplomacy.notified.connect(_hud.show_message)
 	diplomacy.stance_changed.connect(_on_stance_changed)
 	_hud.diplomacy_requested.connect(_on_diplomacy_action)
@@ -244,7 +248,7 @@ var match_rules: MatchRules
 ## The Stone Alliance settles in the Iron Mountains, on a spot the player
 ## can reach (and that can reach the player).
 func _spawn_rival() -> void:
-	rival = _spawn_faction(RIVAL_PROFILE, Regions.Region.IRON_MOUNTAINS, "RivalAI")
+	rival = _spawn_faction(GameSettings.tune(RIVAL_PROFILE), Regions.Region.IRON_MOUNTAINS, "RivalAI")
 
 
 ## A computer faction settles towards `region`'s anchor on a spot connected

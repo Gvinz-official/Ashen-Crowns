@@ -6,6 +6,9 @@ extends Resource
 ## Team id (0 is the player, 1 the bandits).
 @export var team: int = 2
 
+## The data file this profile was tuned from (difficulty copies have no path).
+var source_path: String = ""
+
 @export_group("Faction")
 ## The faction's own Town Hall, worker and army (trained in this order).
 @export var hall_scene: PackedScene

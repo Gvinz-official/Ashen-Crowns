@@ -27,6 +27,8 @@ const GAME_ID := "ashen_crowns"
 static var dir := "user://saves"
 const SLOTS: Array[String] = ["slot_1", "slot_2", "slot_3", "quick"]
 
+const GAME_SCENE := "res://scenes/main/main.tscn"
+
 ## Set before reloading the main scene: Main restores this state.
 static var pending: Dictionary = {}
 
@@ -88,7 +90,10 @@ static func load_slot(tree: SceneTree, slot: String) -> String:
 		return "Сохранение сделано на другой карте"
 	pending = r["data"]
 	tree.paused = false
-	tree.reload_current_scene()
+	if world != null:
+		tree.reload_current_scene()
+	else:
+		tree.change_scene_to_file(GAME_SCENE)   # from the main menu
 	return ""
 
 
@@ -176,6 +181,7 @@ static func capture(main: Node) -> Dictionary:
 		"events": _capture_events(main.events, ids, camps),
 		"match": _capture_match(main.match_rules),
 		"hud": {"game_time": hud.game_time},
+		"difficulty": String(GameSettings.difficulty),
 		"camera": {"pos": _v((main.get_node("Camera") as Node2D).global_position),
 			"zoom": (main.get_node("Camera") as RTSCamera).get_target_zoom()},
 	}
@@ -273,7 +279,8 @@ static func _capture_rival(ai: AIController, ids: Dictionary, camps: Array) -> D
 	for k: StringName in ai._refused:
 		refused[String(k)] = ai._refused[k]
 	return {
-		"profile": ai.profile.resource_path, "wave_target": ids.get(ai.wave_target, ""),
+		"profile": ai.profile.resource_path if ai.profile.resource_path != "" else ai.profile.source_path,
+		"wave_target": ids.get(ai.wave_target, ""),
 		"ledger": _amounts(ai.ledger), "hall": ids.get(ai.hall, ""), "home_mine": _vi(ai.home_mine.center_cell) if ai.home_mine else null,
 		"state": int(ai.state), "elapsed": ai.elapsed, "next_attack": ai.next_attack_time, "waves": ai.waves_sent,
 		"wave": ai.wave.filter(func(s: Variant) -> bool: return is_instance_valid(s) and ids.has(s)).map(func(s: Unit) -> String: return ids[s]),
@@ -438,8 +445,11 @@ static func restore_world(main: Node, data: Dictionary) -> Dictionary:
 				members.append(units[id])
 		world.adopt_camp(cdata, _to_vi(cd["cell"]), mine, members, bool(cd["cleared"]))
 	main._town_hall = buildings.get(st["player"]["hall"])
+	GameSettings.difficulty = StringName(st.get("difficulty", "normal"))
+	if not GameSettings.DIFFICULTIES.has(GameSettings.difficulty):
+		GameSettings.difficulty = &"normal"
 	for rd: Dictionary in st["rivals"]:
-		var profile: AIProfile = load(rd["profile"])
+		var profile: AIProfile = GameSettings.tune(load(rd["profile"]))
 		var ai := AIController.new()
 		ai.name = "RivalAI" if main.rivals.is_empty() else "AshenAI"
 		ai.process_mode = Node.PROCESS_MODE_PAUSABLE

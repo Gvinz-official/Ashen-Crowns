@@ -37,8 +37,9 @@ func _run() -> void:
 		_check(InputMap.has_action(action) and InputMap.action_get_events(action).size() > 0,
 			"input action '%s' is bound" % action)
 
-	var main_scene := load(ProjectSettings.get_setting("application/run/main_scene")) as PackedScene
-	_check(main_scene != null, "main scene loads")
+	_check(load(ProjectSettings.get_setting("application/run/main_scene")) is PackedScene, "the start scene (main menu) loads")
+	var main_scene := load("res://scenes/main/main.tscn") as PackedScene
+	_check(main_scene != null, "the game scene loads")
 	if main_scene == null:
 		_finish()
 		return
