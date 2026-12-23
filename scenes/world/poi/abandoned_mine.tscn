@@ -13,4 +13,5 @@ blocked_cells = Array[Vector2i]([Vector2i(0, 0)])
 [node name="Sprite" type="Sprite2D" parent="."]
 texture = ExtResource("2_tex")
 centered = false
-offset = Vector2(-32, -40)
+offset = Vector2(-64, -80)
+scale = Vector2(0.5, 0.5)

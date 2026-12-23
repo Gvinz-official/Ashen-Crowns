@@ -15,7 +15,7 @@
 
 - Godot **4.7.x** (проверено на 4.7.2-stable), сборка Standard (GDScript, без .NET).
 - Linux или Windows.
-- Только для перегенерации placeholder-арта: Python 3 + Pillow.
+- Только для перегенерации арта: Python 3 + Pillow + NumPy.
 - Только для перегенерации звука: Python 3 + numpy + scipy и `ffmpeg` с libvorbis.
 
 ## Запуск
@@ -635,17 +635,31 @@ godot --path . --script res://tools/capture_screenshot.gd -- shot.png 2 20 3 1 1
 godot --path . --script res://tools/capture_screenshot.gd -- heroes.png 3 0 0 0 0 heroes
 ```
 
-## Перегенерация placeholder-арта
-
-Тайлы и спрайты окружения — **временные** процедурные заглушки (см. `docs/ART_STYLE_GUIDE.md`).
+Стадии стройки (три казармы: 10%, 40%, 80%):
 
 ```bash
-python3 tools/art/generate_placeholder_art.py
+godot --path . --script res://tools/capture_screenshot.gd -- build.png 2 0 0 0 0 construction
+```
+
+## Перегенерация арта
+
+Вся графика — процедурный пиксель-арт из генераторов `tools/art/` (Python 3 + Pillow + NumPy), нарисованный в 2× разрешении и показанный в игре со `scale = 0.5` (подробности — `docs/ART_STYLE_GUIDE.md`). Одна команда перерисовывает тайлы, юнитов, героев, существ, здания со стадиями стройки, объекты мира, иконки и фон меню (~5 с, результат всегда одинаковый):
+
+```bash
+python3 tools/art/generate_all.py
+```
+
+Затем пересобрать тайлсет и переимпортировать:
+
+```bash
+godot --headless --path . --script res://tools/build_tileset.gd
 ```
 
 ```bash
-cd tools/art && python3 generate_settlement_art.py && python3 generate_economy_art.py && python3 generate_military_art.py && python3 generate_world_art.py && python3 generate_ui_art.py && python3 generate_gold_mine.py && python3 generate_creep_art.py && python3 generate_hero_art.py && python3 generate_ashen_art.py && python3 generate_shop_art.py && python3 generate_menu_art.py && cd ../..
+godot --headless --path . --import
 ```
+
+Отдельные группы: `generate_terrain_art.py` (тайлы, деревья, камни), `generate_units_art.py`, `generate_heroes_art.py`, `generate_creatures_art.py`, `generate_buildings_art.py`, `generate_world_art.py` (шахта, руины), `generate_icons_art.py`, `generate_ui_art.py` (кольца, рамки, фон меню; запускать после зданий).
 
 Звук и музыка (перезаписывают `assets/audio/sfx/` и `assets/audio/music/`, результат всегда одинаковый):
 

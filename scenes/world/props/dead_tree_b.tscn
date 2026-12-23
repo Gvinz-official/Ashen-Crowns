@@ -9,10 +9,11 @@
 script = ExtResource("1_script")
 data = ExtResource("2_data")
 depleted_texture = ExtResource("3_depleted")
-depleted_pivot = Vector2(11, 10)
+depleted_pivot = Vector2(22, 20)
 blocks_movement = true
 
 [node name="Sprite" type="Sprite2D" parent="."]
 texture = ExtResource("4_tex")
 centered = false
-offset = Vector2(-18, -50)
+offset = Vector2(-36, -100)
+scale = Vector2(0.5, 0.5)

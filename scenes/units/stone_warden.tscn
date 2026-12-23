@@ -14,10 +14,12 @@ leash_radius = 220.0
 [node name="SelectionRing" type="Sprite2D" parent="."]
 visible = false
 texture = ExtResource("3_ring")
+scale = Vector2(0.5, 0.5)
 
 [node name="Sprite" type="Sprite2D" parent="."]
 texture = ExtResource("4_sheet")
 centered = false
-offset = Vector2(-14, -30)
-hframes = 8
+offset = Vector2(-32, -66)
+hframes = 16
 vframes = 2
+scale = Vector2(0.5, 0.5)

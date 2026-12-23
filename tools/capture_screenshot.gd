@@ -17,6 +17,7 @@ extends SceneTree
 ## menu — the game menu (F10) with a save in slot 1 (a separate folder);
 ## ashen — the Ashen Order's town revealed, a fire priest selected;
 ## shop — a Merchant's Stall and a hero carrying items, the hero selected;
+## construction — three barracks sites at 10%, 40% and 80% (art stages);
 ## title / title:new_game / title:settings — the main menu and its pages.
 
 func _initialize() -> void:
@@ -99,6 +100,21 @@ func _run() -> void:
 				shop.buy(load("res://data/items/%s.tres" % item))
 			focus = shop.center_cell - world.get_center_cell()
 			selection.select(hero)
+		"construction":   # three barracks sites: foundation, framework, walls rising
+			var ledger: ResourceLedger = main.get_node("ResourceLedger")
+			var scene: PackedScene = load("res://scenes/buildings/barracks.tscn")
+			var data: BuildingData = load("res://data/buildings/barracks.tres")
+			var sites: Array[Building] = []
+			for r in range(4, 14):
+				for dx in range(-r, r + 1):
+					var c := world.get_center_cell() + Vector2i(dx, r)
+					if sites.size() < 3 and world.can_place(data, c):
+						sites.append(world.place_building(scene, c, ledger, false))
+			for i in sites.size():
+				sites[i].add_build_progress(data.build_time * [0.1, 0.4, 0.8][i])
+			if not sites.is_empty():
+				focus = sites[1].center_cell - world.get_center_cell()
+				selection.select(sites[1])
 		"ashen":
 			var ashen: AIController = main.rivals[1]
 			for c in world.nav.walkable_cells_around(world.nav.nearest_walkable(ashen.hall.center_cell + Vector2i(4, 5), 3), 2):

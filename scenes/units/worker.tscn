@@ -14,15 +14,18 @@ data = ExtResource("2_data")
 visible = false
 texture = ExtResource("3_ring")
 offset = Vector2(0, 0)
+scale = Vector2(0.5, 0.5)
 
 [node name="Sprite" type="Sprite2D" parent="."]
 texture = ExtResource("4_sheet")
 centered = false
-offset = Vector2(-10, -22)
-hframes = 8
+offset = Vector2(-24, -44)
+hframes = 16
 vframes = 2
+scale = Vector2(0.5, 0.5)
 
 [node name="CarrySprite" type="Sprite2D" parent="."]
 visible = false
 position = Vector2(-4, -11)
 texture = ExtResource("5_logs")
+scale = Vector2(0.5, 0.5)

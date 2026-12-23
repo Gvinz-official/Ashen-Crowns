@@ -32,12 +32,19 @@ const ARRIVE_DISTANCE := 1.0
 const ENEMY_RING := preload("res://assets/ui/enemy_ring.png")
 const DEATH_FADE_SECONDS := 0.8
 ## Animation name -> [first column, frame count, frames per second].
+## Sheets are 16 columns x 2 rows (tools/art/ac_rig.py): 0-1 idle, 2-7 walk,
+## 8-11 attack / work, 12-15 death. Cycle lengths match the old 8-column
+## sheets: a walk cycle is 0.5 s, a work cycle 1 s (one chop = one unit of
+## wood), an attack cycle ~0.43 s.
 const ANIMATIONS := {
-	&"idle": [0, 1, 1.0],
-	&"walk": [1, 4, 8.0],
-	&"work": [5, 3, 3.0],
-	&"attack": [5, 3, 7.0],
+	&"idle": [0, 2, 1.5],
+	&"walk": [2, 6, 12.0],
+	&"work": [8, 4, 4.0],
+	&"attack": [8, 4, 9.33],
+	&"death": [12, 4, 10.0],
 }
+## Seconds the death frames take; the fade runs alongside (DEATH_FADE_SECONDS).
+const DEATH_FRAMES_SECONDS := 0.4
 
 @export var data: UnitData
 ## 0 = player (Esterval); any other value is hostile to the player.
@@ -313,13 +320,30 @@ func die() -> void:
 	_play_death()
 
 
-## Placeholder death: tip over and fade (a death animation comes later).
+## Death: the sheet's four death frames (the unit falls), then it fades.
 ## Heroes override it: they stay in memory to be revived.
 func _play_death() -> void:
 	var tween := create_tween().set_parallel()
-	tween.tween_property(_sprite, "rotation", PI / 2 * (-1.0 if _sprite.flip_h else 1.0), 0.25)
-	tween.tween_property(self, "modulate:a", 0.0, DEATH_FADE_SECONDS)
+	_tween_death_frames(tween)
+	tween.tween_property(self, "modulate:a", 0.0, DEATH_FADE_SECONDS - DEATH_FRAMES_SECONDS) \
+		.set_delay(DEATH_FRAMES_SECONDS)
 	tween.chain().tween_callback(queue_free)
+
+
+## Plays the death frames on `tween` (parallel). Sheets without death
+## columns (fewer than 16) fall back to tipping the sprite over.
+func _tween_death_frames(tween: Tween) -> void:
+	_anim = &"death"
+	if _sprite.hframes < 16:
+		tween.tween_property(_sprite, "rotation", PI / 2 * (-1.0 if _sprite.flip_h else 1.0), 0.25)
+		return
+	_set_death_frame(0)
+	tween.tween_method(_set_death_frame, 0, ANIMATIONS[&"death"][1] - 1, DEATH_FRAMES_SECONDS)
+
+
+func _set_death_frame(index: int) -> void:
+	var a: Array = ANIMATIONS[&"death"]
+	_sprite.frame = (1 if _facing_back else 0) * _sprite.hframes + int(a[0]) + clampi(index, 0, int(a[1]) - 1)
 
 
 ## Hook: a hit landed (not fatal). Soldiers retaliate.
@@ -336,8 +360,11 @@ func _draw_health_bar() -> void:
 	if is_dead or (health >= get_max_health() and not _selected and not _always_show_bar()):
 		return
 	var ratio := float(health) / get_max_health()
-	var w := 16.0 if _sprite.offset.y > -28 else 22.0
-	var y := _sprite.offset.y - 4.0   # just above the sprite (taller creeps too)
+	# Sprite offsets are in texture pixels; the sheets are drawn at 2x and
+	# shown at scale 0.5, so convert to world pixels first.
+	var top := _sprite.offset.y * _sprite.scale.y
+	var w := 16.0 if top > -28 else 22.0
+	var y := top - 4.0   # just above the sprite (taller creeps too)
 	_bar.draw_rect(Rect2(-w / 2 - 1, y - 1, w + 2, 4), Color(0.08, 0.06, 0.04, 0.9))
 	var color := Color(0.45, 0.85, 0.35) if team == PLAYER_TEAM else Color(0.9, 0.3, 0.25)
 	if team == PLAYER_TEAM and ratio < 0.35:

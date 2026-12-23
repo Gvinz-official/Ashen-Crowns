@@ -54,6 +54,8 @@ var _world: WorldMap
 var _builders: Array[Node] = []
 var _sprite_offsets: Dictionary = {}   # Sprite2D -> original offset
 var _overlay: Node2D
+## Construction stages (<sprite>_construction.png: 0 foundation, 1 framework).
+var _stage_sprite: Sprite2D
 
 ## Training queue of unit scenes; the first entry is in progress.
 var queue: Array[PackedScene] = []
@@ -164,8 +166,9 @@ func _draw_hp_bar() -> void:
 		return
 	var top := 0.0
 	for child in get_children():
-		if child is Sprite2D:
-			top = minf(top, (child as Sprite2D).offset.y)
+		if child is Sprite2D and child != _stage_sprite:
+			# offsets are in texture pixels; the art is 2x, shown at scale 0.5
+			top = minf(top, (child as Sprite2D).offset.y * (child as Sprite2D).scale.y)
 	var w := 44.0
 	var y := top - 6.0
 	var ratio := float(health) / get_max_health()
@@ -596,6 +599,7 @@ func begin_construction() -> void:
 		if sprite:
 			_sprite_offsets[sprite] = sprite.offset
 			sprite.region_enabled = true
+	_add_stage_sprite()
 	_overlay = Node2D.new()
 	_overlay.z_index = 1
 	# Bind the node itself: a draw already queued when the overlay is freed
@@ -649,7 +653,11 @@ func _finish_construction() -> void:
 		sprite.region_enabled = false
 		sprite.offset = _sprite_offsets[sprite]
 		sprite.self_modulate = team_tint
+		sprite.visible = true
 	_sprite_offsets.clear()
+	if _stage_sprite:
+		_stage_sprite.queue_free()
+		_stage_sprite = null
 	if _overlay:
 		_overlay.queue_free()
 		_overlay = null
@@ -657,10 +665,44 @@ func _finish_construction() -> void:
 	constructed.emit(self)
 
 
-## Reveals the sprites bottom-up with progress and tints them like raw timber.
+## Stage sprite behind the main sprite, from <texture>_construction.png
+## (two frames: staked foundation, timber framework with scaffolding).
+func _add_stage_sprite() -> void:
+	var main := get_node_or_null(^"Sprite") as Sprite2D
+	if main == null or main.texture == null or main.texture.resource_path.is_empty():
+		return
+	var path := main.texture.resource_path.get_basename() + "_construction.png"
+	if not ResourceLoader.exists(path):
+		return
+	_stage_sprite = Sprite2D.new()
+	_stage_sprite.name = "ConstructionStage"
+	_stage_sprite.texture = load(path)
+	_stage_sprite.hframes = 2
+	_stage_sprite.centered = false
+	_stage_sprite.offset = main.offset
+	_stage_sprite.scale = main.scale
+	_stage_sprite.position = main.position
+	_stage_sprite.self_modulate = team_tint
+	add_child(_stage_sprite)
+	move_child(_stage_sprite, main.get_index())
+
+
+## Progress thresholds of the construction stages.
+const STAGE_FRAMEWORK := 0.25
+const STAGE_WALLS := 0.55
+
+
+## With stage art: foundation, then framework, then the finished sprite rises
+## bottom-up over the framework. Without it: the sprite is revealed bottom-up
+## from 15% and tinted like raw timber.
 func _apply_construction_look() -> void:
-	var ratio := 0.15 + 0.85 * get_build_ratio()
+	var build := get_build_ratio()
+	var ratio := 0.15 + 0.85 * build
+	if _stage_sprite:
+		_stage_sprite.frame = 0 if build < STAGE_FRAMEWORK else 1
+		ratio = 0.3 + 0.7 * clampf((build - STAGE_WALLS) / (1.0 - STAGE_WALLS), 0.0, 1.0)
 	for sprite: Sprite2D in _sprite_offsets:
+		sprite.visible = _stage_sprite == null or build >= STAGE_WALLS
 		var size := sprite.texture.get_size()
 		var visible_h := floorf(size.y * ratio)
 		sprite.region_rect = Rect2(0, size.y - visible_h, size.x, visible_h)
@@ -688,8 +730,9 @@ func _draw_overlay(canvas: Node2D) -> void:
 	outline.append(outline[0])
 	canvas.draw_polyline(outline, Color(SCAFFOLD_COLOR, 0.8), 1.0)
 	var post_h := 14.0 + 20.0 * get_build_ratio()
-	for p in outline.slice(0, 4):
-		canvas.draw_rect(Rect2(p + Vector2(-1, -post_h), Vector2(2, post_h)), SCAFFOLD_COLOR)
+	if _stage_sprite == null:   # the stage art has its own scaffolding
+		for p in outline.slice(0, 4):
+			canvas.draw_rect(Rect2(p + Vector2(-1, -post_h), Vector2(2, post_h)), SCAFFOLD_COLOR)
 	var top := outline[0].y - post_h - 10.0
 	canvas.draw_rect(Rect2(-22, top, 44, 5), BAR_BG)
 	canvas.draw_rect(Rect2(-21, top + 1, 42 * get_build_ratio(), 3), BAR_FILL)

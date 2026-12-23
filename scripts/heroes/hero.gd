@@ -488,8 +488,9 @@ func _on_death() -> void:
 ## The body fades but the hero stays (hidden) until revived.
 func _play_death() -> void:
 	_death_tween = create_tween().set_parallel()
-	_death_tween.tween_property(_sprite, "rotation", PI / 2 * (-1.0 if _sprite.flip_h else 1.0), 0.25)
-	_death_tween.tween_property(self, "modulate:a", 0.0, DEATH_FADE_SECONDS)
+	_tween_death_frames(_death_tween)
+	_death_tween.tween_property(self, "modulate:a", 0.0, DEATH_FADE_SECONDS - DEATH_FRAMES_SECONDS) \
+		.set_delay(DEATH_FRAMES_SECONDS)
 	_death_tween.chain().tween_callback(hide)
 
 

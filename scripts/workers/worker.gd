@@ -291,7 +291,7 @@ func _start_building() -> void:
 	phase = Phase.BUILDING
 	_site.add_builder(self)
 	face_towards(_site.global_position)
-	play(&"work", 3.0)
+	play(&"work", ANIMATIONS[&"work"][2])
 
 
 func _update_building(delta: float) -> void:
@@ -354,7 +354,7 @@ func _start_gathering() -> void:
 		/ (1.0 + world.bonus(team, GATHER_BONUS_KEYS.get(_gather_type, "")))
 	var focus: Vector2 = _target.get_work_focus()
 	face_towards(focus)
-	play(&"work", 3.0 / _gather_interval)
+	play(&"work", ANIMATIONS[&"work"][1] / _gather_interval)   # one cycle per gather
 
 
 func _update_gathering(delta: float) -> void:

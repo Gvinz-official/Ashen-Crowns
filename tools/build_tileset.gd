@@ -6,8 +6,10 @@ extends SceneTree
 
 const ATLAS_PATH := "res://assets/tilesets/terrain_atlas.png"
 const OUT_PATH := "res://assets/tilesets/terrain_tileset.tres"
-const TILE_SIZE := Vector2i(64, 32)
-const REGION_SIZE := Vector2i(72, 40)  # diamond + 4px ragged fringe per side
+## Tiles are drawn at 2x (128x64 diamond); World/Terrain is scaled 0.5, so a
+## cell is still 64x32 world pixels and map geometry is unchanged.
+const TILE_SIZE := Vector2i(128, 64)
+const REGION_SIZE := Vector2i(144, 80)  # diamond + 8px ragged fringe per side
 
 
 func _initialize() -> void:
