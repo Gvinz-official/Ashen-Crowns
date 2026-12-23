@@ -86,8 +86,12 @@ func setup(center: Vector2i, ledger: ResourceLedger, world: WorldMap = null,
 
 
 func _ready() -> void:
+	_base_texture = (get_node_or_null(^"Sprite") as Sprite2D).texture if has_node(^"Sprite") else null
 	for child in get_children():
 		if child is Sprite2D:
+			# the faction's own sprite if it has one (FactionSkins), else a tint
+			if FactionSkins.apply(child as Sprite2D, team):
+				team_tint = Color.WHITE
 			(child as Sprite2D).self_modulate = team_tint
 	if is_constructed:
 		health = get_max_health()
@@ -95,6 +99,10 @@ func _ready() -> void:
 	_hp_bar.z_index = 20
 	_hp_bar.draw.connect(_draw_hp_bar)
 	add_child(_hp_bar)
+	var progression := get_progression()
+	if progression != null:
+		progression.changed.connect(func(_p: Progression) -> void: refresh_era_look())
+	refresh_era_look()
 
 
 # --- Durability (siege) -----------------------------------------------------------------
@@ -360,6 +368,9 @@ func get_train_error(scene: PackedScene) -> String:
 		var hero_error := _world.get_hero_hire_error(team, unit_data_of(scene))
 		if hero_error != "":
 			return hero_error
+	var p := get_progression()
+	if p != null and unit_data_of(scene).required_era > p.era:
+		return "Нужна эпоха: %s" % Progression.era_name(unit_data_of(scene).required_era)
 	if queue.size() >= MAX_QUEUE:
 		return "Очередь заполнена (%d)" % MAX_QUEUE
 	var need := unit_data_of(scene).food_cost
@@ -672,6 +683,34 @@ func _finish_construction() -> void:
 		_overlay = null
 	_builders.clear()
 	constructed.emit(self)
+
+
+## Town Hall tiers (units pass): the hall's look follows the team's era —
+## a keep tower in era 2 («Возрождение»), a castle from era 3. Same canvas
+## and pivot as the plain hall; the faction's skin applies on top.
+const ERA_LOOKS := {2: "_keep", 3: "_castle"}
+var _base_texture: Texture2D
+var _era_look: int = 1
+
+
+func refresh_era_look() -> void:
+	if data == null or not data.resource_path.ends_with("town_hall.tres") or _base_texture == null:
+		return
+	var p := get_progression()
+	var era := clampi(p.era, 1, 3) if p != null else 1
+	if era == _era_look:
+		return
+	_era_look = era
+	var sprite := get_node(^"Sprite") as Sprite2D
+	var path := _base_texture.resource_path
+	if ERA_LOOKS.has(era):
+		path = path.get_basename() + String(ERA_LOOKS[era]) + ".png"
+	var tex := load(path) as Texture2D if ResourceLoader.exists(path) else _base_texture
+	sprite.texture = FactionSkins.texture_for(tex, team) if FactionSkins.texture_for(tex, team) else tex
+
+
+func get_era_look() -> int:
+	return _era_look
 
 
 ## The sprite's offset when finished (construction shifts it while revealing).

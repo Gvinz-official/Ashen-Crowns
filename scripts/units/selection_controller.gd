@@ -212,6 +212,10 @@ func command_hold() -> void:
 
 
 ## Ctrl+N: remember the current own units as group N.
+func has_group(n: int) -> bool:
+	return not (_groups.get(n, []) as Array).is_empty()
+
+
 func assign_group(n: int) -> void:
 	var units := get_own_units()
 	if units.is_empty():

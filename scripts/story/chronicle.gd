@@ -14,6 +14,19 @@ signal changed
 signal notified(text: String)
 
 const CHECK_INTERVAL := 1.0
+## Speaker -> portrait (assets/ui/portraits, tools/art/generate_portraits_art.py).
+const PORTRAITS := {
+	"Летописец": "chronicler",
+	"Пепельный рыцарь": "ash_knight",
+	"Провидица Зари": "dawn_seer",
+	"Пепельный пророк": "ashen_prophet",
+	"Староста Тихого Брода": "village_elder",
+}
+
+
+static func portrait_of(speaker: String) -> Texture2D:
+	var path := "res://assets/ui/portraits/%s.png" % PORTRAITS.get(speaker, "chronicler")
+	return load(path) as Texture2D if ResourceLoader.exists(path) else null
 const G := ResourceType.Type.GOLD
 const W := ResourceType.Type.WOOD
 
@@ -83,9 +96,24 @@ const CHAPTERS := [
 	},
 ]
 
+## Story events (story pass): chapter V — fanatics of the Order ambush the
+## first party that nears the Ancient Ruins; chapter VI — the Prophet
+## gathers his army: the Order declares war, gets supplies and marches soon.
+const AMBUSH_CHAPTER := 4
+const AMBUSH_RADIUS := 9
+const AMBUSH_TEAM := 1   # hostile to everyone, like the bandits
+const ACOLYTE_SCENE := preload("res://scenes/units/acolyte.tscn")
+const PRIEST_SCENE := preload("res://scenes/units/fire_priest.tscn")
+const FINALE_CHAPTER := 5
+const FINALE_SUPPLIES := {G: 400, W: 300}
+## The Order's next wave comes at most this many seconds after the finale starts.
+const FINALE_ATTACK_DELAY := 90.0
+
 var main: Node
 var chapter: int = 0            # index into CHAPTERS; == size() when finished
 var intro_shown: bool = false   # the current chapter's opening scene was shown
+var ambush_done: bool = false
+var finale_started: bool = false
 var _timer: float = 0.0
 
 
@@ -122,10 +150,14 @@ func _process(delta: float) -> void:
 		intro_shown = true
 		scene_requested.emit(get_title(), get_intro())
 		changed.emit()
+		if chapter == FINALE_CHAPTER:
+			start_finale()
 	_timer += delta
 	if _timer < CHECK_INTERVAL:
 		return
 	_timer = 0.0
+	if chapter == AMBUSH_CHAPTER and not ambush_done:
+		_check_ambush()
 	check()
 
 
@@ -149,6 +181,66 @@ func check() -> bool:
 	intro_shown = false
 	changed.emit()
 	return true
+
+
+# --- story events -------------------------------------------------------------------
+
+func _check_ambush() -> void:
+	if ambush_done:
+		return
+	var world: WorldMap = main.get_node("World")
+	var ruins := world.get_poi(&"ancient_ruins")
+	if ruins == null:
+		return
+	var near: Unit = null
+	for node in main.get_tree().get_nodes_in_group(&"player_units"):
+		var u := node as Unit
+		if u and not u.is_dead and Vector2(u.get_cell() - ruins.cell).length() <= AMBUSH_RADIUS:
+			near = u
+			break
+	if near != null:
+		spawn_ambush(near)
+
+
+## Fanatics of the Order rise from the ash around the ruins and attack `target`.
+func spawn_ambush(target: Unit) -> Array:
+	ambush_done = true
+	var world: WorldMap = main.get_node("World")
+	var ruins := world.get_poi(&"ancient_ruins")
+	var out: Array = []
+	var scenes := [ACOLYTE_SCENE, ACOLYTE_SCENE, ACOLYTE_SCENE, PRIEST_SCENE]
+	var cells := world.nav.walkable_cells_around(world.nav.nearest_walkable(ruins.cell + Vector2i(3, 3), 4), scenes.size())
+	for i in mini(scenes.size(), cells.size()):
+		var u := world.spawn_unit(scenes[i], cells[i], AMBUSH_TEAM)
+		SpellFx.dust(world.get_fx_layer(), u.global_position, 12.0)
+		if u is Soldier and is_instance_valid(target):
+			(u as Soldier).command_attack_move(target.global_position)
+		out.append(u)
+	AudioManager.ui(&"horn")
+	notified.emit("Засада! Фанатики Пепельного ордена поднимаются из пепла у Древних руин")
+	scene_requested.emit(CHAPTERS[AMBUSH_CHAPTER]["title"],
+		[["Пепельный пророк", "Руины — мои, Хранитель. Как и всё, что в них осталось. Мои верные встретят тебя."]])
+	return out
+
+
+## The Prophet gathers his army: war, supplies and an early wave.
+func start_finale() -> void:
+	if finale_started:
+		return
+	finale_started = true
+	var ashen: Node = null
+	for r in main.rivals:
+		if _is_faction(r, "Пепельный орден"):
+			ashen = r
+	if ashen == null:
+		return
+	if main.diplomacy and main.diplomacy.get_stance(Unit.PLAYER_TEAM, ashen.profile.team) != Diplomacy.Stance.WAR:
+		main.diplomacy.set_stance(ashen.profile.team, Diplomacy.Stance.WAR,
+			"Пепельный пророк разрывает все договоры: Пепельный орден идёт войной")
+	for type: int in FINALE_SUPPLIES:
+		ashen.ledger.add(type, FINALE_SUPPLIES[type])
+	ashen.next_attack_time = minf(ashen.next_attack_time, ashen.elapsed + FINALE_ATTACK_DELAY)
+	notified.emit("Пепельный пророк собирает армию — Пепельный орден скоро выступит")
 
 
 # --- goals -----------------------------------------------------------------------
@@ -220,10 +312,12 @@ static func _format_reward(reward: Dictionary) -> String:
 # --- save ------------------------------------------------------------------------
 
 func capture() -> Dictionary:
-	return {"chapter": chapter, "intro_shown": intro_shown}
+	return {"chapter": chapter, "intro_shown": intro_shown, "ambush": ambush_done, "finale": finale_started}
 
 
 func restore(d: Dictionary) -> void:
 	chapter = clampi(int(d.get("chapter", 0)), 0, CHAPTERS.size())
 	intro_shown = bool(d.get("intro_shown", true))
+	ambush_done = bool(d.get("ambush", false))
+	finale_started = bool(d.get("finale", false))
 	changed.emit()

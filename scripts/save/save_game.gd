@@ -182,6 +182,7 @@ static func capture(main: Node) -> Dictionary:
 		"match": _capture_match(main.match_rules),
 		"hud": {"game_time": hud.game_time},
 		"chronicle": main.chronicle.capture() if main.chronicle else {},
+		"tutorial": main.tutorial.capture() if main.tutorial else {},
 		"difficulty": String(GameSettings.difficulty),
 		"camera": {"pos": _v((main.get_node("Camera") as Node2D).global_position),
 			"zoom": (main.get_node("Camera") as RTSCamera).get_target_zoom()},

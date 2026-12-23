@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="UnitData" format=3]
+
+[ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Таран"
+hotkey = "T"
+move_speed = 34.0
+max_health = 420
+attack_damage = 48
+attack_range = 52.0
+attack_cooldown = 2.6
+sight_range = 140.0
+armor = 6
+role = "Осадная машина"
+required_era = 3
+buildings_only = true
+cost = Dictionary[int, int]({4: 150, 0: 150})
+train_time = 35.0
+food_cost = 3

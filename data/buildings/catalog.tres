@@ -7,7 +7,8 @@
 [ext_resource type="PackedScene" path="res://scenes/buildings/academy.tscn" id="6_academy"]
 [ext_resource type="PackedScene" path="res://scenes/buildings/altar.tscn" id="7_altar"]
 [ext_resource type="PackedScene" path="res://scenes/buildings/merchant_stall.tscn" id="8_shop"]
+[ext_resource type="PackedScene" path="res://scenes/buildings/watch_tower.tscn" id="9_tower"]
 
 [resource]
 script = ExtResource("1_script")
-scenes = Array[PackedScene]([ExtResource("2_house"), ExtResource("4_warehouse"), ExtResource("5_barracks"), ExtResource("6_academy"), ExtResource("7_altar"), ExtResource("8_shop")])
+scenes = Array[PackedScene]([ExtResource("2_house"), ExtResource("4_warehouse"), ExtResource("5_barracks"), ExtResource("6_academy"), ExtResource("7_altar"), ExtResource("8_shop"), ExtResource("9_tower")])

@@ -81,6 +81,15 @@ def attack_pose(i, style="swing"):
             Pose(arm_f=(60, -10), arm_b=(0, 10), lean=3, fx=0.3, legs=[(-6, 6), (8, 6)]),
         ]
         return frames[i]
+    if style == "shoot":
+        # bow arm (weapon arm) held out, the other hand draws the string
+        frames = [
+            Pose(arm_f=(85, -5), arm_b=(70, -60), lean=-2, legs=[(-8, 6), (10, 6)]),
+            Pose(arm_f=(90, 0), arm_b=(90, -150), lean=-4, legs=[(-8, 6), (10, 6)], fx=0.5),
+            Pose(arm_f=(90, 0), arm_b=(40, -30), lean=2, legs=[(-8, 6), (10, 6)], fx=1.0),
+            Pose(arm_f=(60, -15), arm_b=(10, 10), lean=0, legs=[(-6, 6), (8, 6)]),
+        ]
+        return frames[i]
     if style == "thrust":
         frames = [
             Pose(arm_f=(40, -70), weapon=95, lean=-6, legs=[(-10, 6), (10, 8)]),

@@ -31,6 +31,8 @@ static var sfx_volume: float = 0.8
 static var left_click_orders: bool = false
 ## «Хроника пепельных корон» (the story) in new games started from the menu.
 static var story: bool = true
+## Step-by-step tips («Обучение») in new games started from the menu.
+static var tutorial: bool = true
 ## Set by the main menu when it starts a new game: the game scene then runs
 ## the chronicle (tests and a directly launched scene do not).
 static var story_pending: bool = false
@@ -45,6 +47,7 @@ static func reset() -> void:
 	sfx_volume = 0.8
 	left_click_orders = false
 	story = true
+	tutorial = true
 
 
 ## Reads the file (missing or broken values keep their defaults).
@@ -61,6 +64,7 @@ static func load_file() -> void:
 		sfx_volume = clampf(float(cfg.get_value(SECTION, "sfx_volume", 0.8)), 0.0, 1.0)
 		left_click_orders = bool(cfg.get_value(SECTION, "left_click_orders", false))
 		story = bool(cfg.get_value(SECTION, "story", true))
+		tutorial = bool(cfg.get_value(SECTION, "tutorial", true))
 	loaded = true
 
 
@@ -69,6 +73,7 @@ static func save_file() -> Error:
 	cfg.set_value(SECTION, "difficulty", String(difficulty))
 	cfg.set_value(SECTION, "rivals", rivals)
 	cfg.set_value(SECTION, "story", story)
+	cfg.set_value(SECTION, "tutorial", tutorial)
 	cfg.set_value(SECTION, "fullscreen", fullscreen)
 	cfg.set_value(SECTION, "volume", volume)
 	cfg.set_value(SECTION, "music_volume", music_volume)

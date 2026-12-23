@@ -21,6 +21,7 @@ extends SceneTree
 ## construction — three barracks sites at 10%, 40% and 80% (art stages);
 ## build_menu — the building list with the info panel over the card;
 ## controls — the «Управление» window (F1) with every key;
+## army — era 3: the castle, a watch tower, archers, riders and a ram;
 ## story — a new game with «Хроника пепельных корон»: the opening scene and the tracker;
 ## title / title:new_game / title:settings — the main menu and its pages.
 
@@ -108,6 +109,22 @@ func _run() -> void:
 				shop.buy(load("res://data/items/%s.tres" % item))
 			focus = shop.center_cell - world.get_center_cell()
 			selection.select(hero)
+		"army":   # era 3: the castle, a watch tower, archers, riders and a ram
+			var p: Progression = world.get_progression(Unit.PLAYER_TEAM)
+			p.era = 3
+			p.changed.emit(p)
+			var ledger: ResourceLedger = main.get_node("ResourceLedger")
+			var tdata: BuildingData = load("res://data/buildings/watch_tower.tres")
+			for r in range(3, 10):
+				var c := world.get_center_cell() + Vector2i(3, r)
+				if world.can_place(tdata, c):
+					world.place_building(load("res://scenes/buildings/watch_tower.tscn"), c, ledger)
+					break
+			var kinds := ["archer", "archer", "rider", "rider", "ram"]
+			var cells := world.nav.walkable_cells_around(world.get_center_cell() + Vector2i(-1, 4), kinds.size())
+			for i in kinds.size():
+				(world.spawn_unit(load("res://scenes/units/%s.tscn" % kinds[i]), cells[i], Unit.PLAYER_TEAM) as Soldier).command_hold()
+			focus = Vector2i(0, 2)
 		"controls":   # the «Управление» window (F1)
 			(main.get_node("HUD") as HUD).toggle_controls()
 		"build_menu":   # a worker's building list, the barracks button hovered

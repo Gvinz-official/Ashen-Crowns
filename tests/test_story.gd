@@ -57,6 +57,8 @@ func _run() -> void:
 	_check(hud.is_story_open() and hud.get_story_text().begins_with("Летописец: Двадцать лет назад"),
 		"the opening scene shows the narrator (%s…)" % hud.get_story_text().left(40))
 	_check(not main.get_tree().paused, "scenes do not pause the game")
+	for speaker: String in Chronicle.PORTRAITS:
+		_check(Chronicle.portrait_of(speaker) != null, "a portrait for «%s»" % speaker)
 	var pages := 1
 	while hud.is_story_open() and pages < 10:
 		hud.advance_story()
@@ -99,9 +101,48 @@ func _run() -> void:
 	var state: Dictionary = SaveGame.capture(main)["state"]
 	_check(state.get("chronicle", {}).get("chapter", -1) == 1, "SaveGame stores the chapter")
 
-	# --- the finale ------------------------------------------------------------------------
-	ch.chapter = 5
+	# --- chapter V: the ambush at the ruins -----------------------------------------------
+	while hud.is_story_open():
+		hud.advance_story()
+	ch.chapter = 4
 	ch.intro_shown = true
+	var ruins := world.get_poi(&"ancient_ruins")
+	var scout := world.spawn_unit(preload("res://scenes/units/swordsman.tscn"),
+		world.nav.nearest_walkable(ruins.cell + Vector2i(-6, -6), 4), Unit.PLAYER_TEAM)
+	var far_before := main.get_tree().get_nodes_in_group(&"units").size()
+	var hostile_before: Array = main.get_tree().get_nodes_in_group(&"units").filter(func(n: Node) -> bool: return (n as Unit).team == Chronicle.AMBUSH_TEAM)
+	ch._check_ambush()
+	_check(ch.ambush_done, "a party nearing the ruins in chapter V springs the ambush")
+	var fanatics: Array = main.get_tree().get_nodes_in_group(&"units").filter(func(n: Node) -> bool:
+		return (n as Unit).team == Chronicle.AMBUSH_TEAM and not hostile_before.has(n))
+	_check(fanatics.size() == 4,
+		"four fanatics of the Order rise at the ruins (%d)" % fanatics.size())
+	_check(fanatics.all(func(u: Unit) -> bool: return u.is_enemy_of(scout)), "they are hostile to the player")
+	_check(hud.get_story_text().begins_with("Пепельный пророк: Руины — мои"), "the Prophet speaks")
+	ch._check_ambush()
+	var again: Array = main.get_tree().get_nodes_in_group(&"units").filter(func(n: Node) -> bool:
+		return (n as Unit).team == Chronicle.AMBUSH_TEAM and not hostile_before.has(n))
+	_check(again.size() == fanatics.size(), "the ambush happens once (%d, %d)" % [fanatics.size(), again.size()])
+	while hud.is_story_open():
+		hud.advance_story()
+
+	# --- the finale ------------------------------------------------------------------------
+	var ashen_ai: AIController = main.rivals.filter(func(r: AIController) -> bool: return r.profile.faction_name == "Пепельный орден")[0]
+	main.diplomacy.set_stance(ashen_ai.profile.team, Diplomacy.Stance.TRUCE)
+	var ashen_gold := ashen_ai.ledger.get_amount(ResourceType.Type.GOLD)
+	ashen_ai.next_attack_time = ashen_ai.elapsed + 10000.0
+	ch.chapter = 5
+	ch.intro_shown = false
+	await process_frame
+	await process_frame
+	_check(ch.finale_started and main.diplomacy.get_stance(Unit.PLAYER_TEAM, ashen_ai.profile.team) == Diplomacy.Stance.WAR,
+		"chapter VI: the Prophet breaks every treaty")
+	_check(ashen_ai.ledger.get_amount(ResourceType.Type.GOLD) >= ashen_gold + 400
+		and ashen_ai.next_attack_time <= ashen_ai.elapsed + Chronicle.FINALE_ATTACK_DELAY + 0.1,
+		"…gathers supplies and marches soon")
+	_check(ch.capture()["ambush"] and ch.capture()["finale"], "both story events are saved")
+	while hud.is_story_open():
+		hud.advance_story()
 	var goals := ch.get_goals()
 	_check(goals.size() == 1 and goals[0][0] == "Разрушить ратушу Пепельного ордена" and not goals[0][1],
 		"chapter VI: destroy the Ashen Order's town hall")

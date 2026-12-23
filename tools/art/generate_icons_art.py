@@ -440,7 +440,7 @@ def building_icon(name):
     return out
 
 
-BUILDING_ICONS = ["town_hall", "warehouse", "house", "academy", "barracks", "altar", "merchant_stall",
+BUILDING_ICONS = ["town_hall", "watch_tower", "warehouse", "house", "academy", "barracks", "altar", "merchant_stall",
                   "ashen_temple", "ashen_cell", "fire_sanctum"]
 
 

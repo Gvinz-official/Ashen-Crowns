@@ -97,6 +97,15 @@ func command_gather(source: Node2D) -> void:
 
 
 ## Resource units per trip, including technology bonuses.
+## The resource this worker is gathering (meaningful while gathering).
+func get_gather_type() -> ResourceType.Type:
+	return _gather_type
+
+
+func is_gathering() -> bool:
+	return phase in [Phase.TO_RESOURCE, Phase.GATHERING, Phase.TO_DROPOFF]
+
+
 func get_carry_capacity() -> int:
 	return data.carry_capacity + roundi(world.bonus(team, "carry_capacity")) if world else data.carry_capacity
 

@@ -6,7 +6,7 @@ extends Node2D
 ## Atmosphere pass: spells cast a fading PointLight2D (bright at night),
 ## melee hits throw sparks, the fallen raise a puff of dust.
 
-enum Kind { RING, BOLT, STAR, PILLAR, SPARKS, DUST }
+enum Kind { RING, BOLT, STAR, PILLAR, SPARKS, DUST, ARROW }
 
 const LIGHT_TEXTURE := preload("res://assets/sprites/fx/light_soft.png")
 ## Light radius (texture scale) per kind; kinds without a light are absent.
@@ -40,6 +40,14 @@ static func _make(parent: Node, k: Kind, pos: Vector2, c: Color, secs: float) ->
 		fx.add_child(fx._light)
 	if parent != null:
 		parent.add_child(fx)
+	return fx
+
+
+## An arrow flying from `a` to `b` in a shallow arc (archers, towers). No light.
+static func arrow(parent: Node, a: Vector2, b: Vector2, secs: float = 0.22) -> SpellFx:
+	var fx := _make(parent, Kind.ARROW, Vector2.ZERO, Color(0.85, 0.78, 0.6), secs)
+	fx.from = a
+	fx.to = b
 	return fx
 
 
@@ -129,6 +137,13 @@ func _draw() -> void:
 			draw_rect(Rect2(-w / 2, -h, w, h), Color(color, c.a * 0.5))
 			draw_rect(Rect2(-w / 4, -h, w / 2, h), Color(1, 1, 0.9, c.a * 0.6))
 			_ellipse(14.0 + 10.0 * k, c, 1.5)
+		Kind.ARROW:
+			var t := minf(k * 1.15, 1.0)
+			var lift := sin(t * PI) * from.distance_to(to) * 0.12
+			var head := from.lerp(to, t) - Vector2(0, lift)
+			var dir := (to - from).normalized()
+			draw_line(head - dir * 6.0, head, Color(0.45, 0.32, 0.2), 1.0)
+			draw_rect(Rect2(head - Vector2(1, 1), Vector2(2, 2)), Color(0.85, 0.88, 0.9))
 		Kind.SPARKS:
 			var rng := RandomNumberGenerator.new()
 			rng.seed = _seed

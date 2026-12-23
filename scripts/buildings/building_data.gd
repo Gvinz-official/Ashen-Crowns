@@ -22,6 +22,9 @@ extends Resource
 ## Flat reduction of each hit (fortified walls; a hit always deals 1).
 @export var armor: int = 2
 
+## Era the team must reach to build it (1 = from the start).
+@export var required_era: int = 1
+
 @export_group("Footprint")
 ## Size in cells (odd sizes are centred on the placement cell; even sizes
 ## extend towards +x/+y from the cell up-left of centre).

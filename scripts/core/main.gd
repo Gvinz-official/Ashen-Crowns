@@ -193,6 +193,7 @@ func _ready() -> void:
 	if GameSettings.story_pending:
 		GameSettings.story_pending = false
 		tell_story = GameSettings.story
+		teach = GameSettings.tutorial
 	var saved_story: Dictionary = load_data.get("state", {}).get("chronicle", {})
 	if not load_data.is_empty():
 		tell_story = not saved_story.is_empty()   # a save keeps its own choice
@@ -204,6 +205,17 @@ func _ready() -> void:
 		if not saved_story.is_empty():
 			chronicle.restore(saved_story)
 		_hud.bind_chronicle(chronicle)
+	var saved_tips: Dictionary = load_data.get("state", {}).get("tutorial", {})
+	if not load_data.is_empty():
+		teach = not saved_tips.is_empty()
+	if teach:
+		tutorial = Tutorial.new()
+		tutorial.name = "Tutorial"
+		add_child(tutorial)
+		tutorial.setup(self)
+		if not saved_tips.is_empty():
+			tutorial.restore(saved_tips)
+		_hud.bind_tutorial(tutorial)
 	atmosphere = Atmosphere.new()
 	atmosphere.name = "Atmosphere"
 	add_child(atmosphere)
@@ -264,6 +276,9 @@ var progression: Progression
 @export var tell_story: bool = false
 ## The story, when told (docs/STORY.md).
 var chronicle: Chronicle
+## Step-by-step tips for new players (menu games with GameSettings.tutorial).
+@export var teach: bool = false
+var tutorial: Tutorial
 ## A save to restore instead of a new game (SaveGame.capture format).
 var load_data: Dictionary = {}
 ## Random events, threats and requests (milestone 7.4).

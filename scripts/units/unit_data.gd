@@ -40,3 +40,9 @@ extends Resource
 @export var xp_reward: int = 0
 ## Short role for the HUD, e.g. "Пехота".
 @export var role: String = ""
+## Era the trainer's team must reach to train it (1 = from the start).
+@export var required_era: int = 1
+## Siege engines (the ram): never fight units, only batter buildings.
+@export var buildings_only: bool = false
+## Look of a ranged attack: "" (an ember bolt) or "arrow".
+@export var projectile: String = ""

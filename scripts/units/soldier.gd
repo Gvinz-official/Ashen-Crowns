@@ -64,6 +64,9 @@ func command_move(world_pos: Vector2) -> void:
 func command_attack(enemy: Unit) -> void:
 	if enemy == null or enemy.is_dead or not is_enemy_of(enemy) or not can_attack():
 		return
+	if data.buildings_only:
+		notify("Таран бьёт только здания")
+		return
 	order = Order.ATTACK
 	target = enemy
 	siege = null
@@ -206,9 +209,7 @@ func _engage_building(delta: float) -> void:
 			_anim_time = 0.0
 			play(&"attack")
 			if data.attack_range > RANGED_REACH:
-				SpellFx.bolt(world.get_fx_layer(), global_position + Vector2(0, -14), siege.global_position + Vector2(0, -20),
-					Color(1.0, 0.75, 0.4), 0.18)
-				AudioManager.world(&"bolt", world, global_position)
+				_shoot(siege.global_position + Vector2(0, -20))
 			else:
 				AudioManager.world(&"hammer", world, siege.global_position)
 			siege.take_damage(get_attack_damage(), self)
@@ -248,9 +249,7 @@ func _strike() -> void:
 	_anim_time = 0.0
 	play(&"attack")
 	if data.attack_range > RANGED_REACH and world:
-		SpellFx.bolt(world.get_fx_layer(), global_position + Vector2(0, -14), target.global_position + Vector2(0, -8),
-			Color(1.0, 0.75, 0.4), 0.18)
-		AudioManager.world(&"bolt", world, global_position)
+		_shoot(target.global_position + Vector2(0, -8))
 	elif world:
 		# Claws and fangs of the wild sound different from steel on steel.
 		AudioManager.world(&"creature_hit" if team == Unit.NEUTRAL_TEAM else &"sword_hit", world, target.global_position)
@@ -264,6 +263,16 @@ func _strike() -> void:
 
 ## Walks straight towards `point` for the last stretch of a chase. Returns
 ## false if the next step would enter a blocked cell (use pathing instead).
+## A ranged shot: an arrow (archers) or an ember bolt (fire priests).
+func _shoot(to: Vector2) -> void:
+	var from := global_position + Vector2(0, -14)
+	if data.projectile == "arrow":
+		SpellFx.arrow(world.get_fx_layer(), from, to)
+	else:
+		SpellFx.bolt(world.get_fx_layer(), from, to, Color(1.0, 0.75, 0.4), 0.18)
+	AudioManager.world(&"bolt", world, global_position)
+
+
 func _step_towards(point: Vector2, delta: float) -> bool:
 	var dir := (point - global_position).normalized()
 	var next := global_position + dir * get_move_speed() * delta
@@ -279,6 +288,8 @@ func _step_towards(point: Vector2, delta: float) -> bool:
 
 
 func _find_enemy(reach: float) -> Unit:
+	if data.buildings_only:
+		return null   # a ram ignores units and goes for buildings
 	var best: Unit = null
 	var best_d := reach
 	for other in world.units_near(global_position, reach):
@@ -302,6 +313,8 @@ func _on_target_lost() -> void:
 
 
 func _on_damaged(source: Unit) -> void:
+	if data.buildings_only:
+		return
 	if target == null and is_instance_valid(source) and not source.is_dead \
 			and is_enemy_of(source) and order in [Order.IDLE, Order.ATTACK_MOVE]:
 		target = source

@@ -13,6 +13,7 @@ var _pages: Dictionary = {}          # name -> Control
 var _buttons: Dictionary = {}        # name -> Button
 var _difficulty_buttons: Dictionary = {}   # StringName -> Button
 var _story_buttons: Dictionary = {}   # bool -> Button
+var _tutorial_buttons: Dictionary = {}   # bool -> Button
 var _rival_buttons: Dictionary = {}        # int -> Button
 var _load_rows: Dictionary = {}            # slot -> [Label, Button]
 var _volume_slider: HSlider
@@ -156,6 +157,12 @@ func _build_new_game(stack: VBoxContainer) -> void:
 		b.pressed.connect(_set_story.bind(on))
 		_story_buttons[on] = b
 	page.add_child(srow)
+	var trow := HBoxContainer.new()
+	for on in [true, false]:
+		var b := _toggle("С обучением" if on else "Без обучения", trow)
+		b.pressed.connect(_set_tutorial.bind(on))
+		_tutorial_buttons[on] = b
+	page.add_child(trow)
 	_button("Начать", page, &"start").pressed.connect(start_game)
 	_button("Назад  [Esc]", page, &"back_new").pressed.connect(func() -> void: show_page(&"main"))
 
@@ -302,6 +309,8 @@ func _refresh_new_game() -> void:
 		(_difficulty_buttons[id] as Button).set_pressed_no_signal(id == GameSettings.difficulty)
 	for on: bool in _story_buttons:
 		(_story_buttons[on] as Button).set_pressed_no_signal(on == GameSettings.story)
+	for on: bool in _tutorial_buttons:
+		(_tutorial_buttons[on] as Button).set_pressed_no_signal(on == GameSettings.tutorial)
 	for n: int in _rival_buttons:
 		(_rival_buttons[n] as Button).set_pressed_no_signal(n == GameSettings.rivals)
 	var d: Dictionary = GameSettings.DIFFICULTIES[GameSettings.difficulty]
@@ -339,6 +348,15 @@ func latest_slot() -> String:
 func _set_story(on: bool) -> void:
 	GameSettings.story = on
 	_refresh_new_game()
+
+
+func _set_tutorial(on: bool) -> void:
+	GameSettings.tutorial = on
+	_refresh_new_game()
+
+
+func get_tutorial_button(on: bool) -> Button:
+	return _tutorial_buttons[on]
 
 
 func get_story_button(on: bool) -> Button:

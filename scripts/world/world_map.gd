@@ -246,6 +246,9 @@ func can_place(data: BuildingData, center: Vector2i) -> bool:
 func start_construction(scene: PackedScene, data: BuildingData, center: Vector2i,
 		ledger: ResourceLedger, team: int = Unit.PLAYER_TEAM) -> Building:
 	last_error = get_placement_error(data, center)
+	var progression := get_progression(team)
+	if last_error == "" and progression != null and data.required_era > progression.era:
+		last_error = "Нужна эпоха: %s" % Progression.era_name(data.required_era)
 	if last_error == "" and not ledger.can_afford(data.cost):
 		last_error = "Не хватает: %s" % ledger.describe_shortfall(data.cost)
 	if last_error != "" or not ledger.try_spend(data.cost):

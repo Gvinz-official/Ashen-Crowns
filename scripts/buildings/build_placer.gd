@@ -47,6 +47,10 @@ func get_hover_error() -> String:
 func begin(index: int) -> void:
 	cancel()
 	var data := catalog.get_data(index)
+	var progression := _world.get_progression(Unit.PLAYER_TEAM) if _world else null
+	if progression != null and data.required_era > progression.era:
+		notified.emit("Нужна эпоха: %s" % Progression.era_name(data.required_era))
+		return
 	if not _ledger.can_afford(data.cost):
 		notified.emit("Не хватает: %s" % _ledger.describe_shortfall(data.cost))
 		return

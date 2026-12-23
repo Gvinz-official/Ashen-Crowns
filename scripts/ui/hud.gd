@@ -551,10 +551,13 @@ func _refresh_build_buttons() -> void:
 		var data := _catalog.get_data(i)
 		var button := _build_buttons[i]
 		var affordable := _ledger.can_afford(data.cost)
-		button.disabled = not affordable and not button.button_pressed
+		var era_ok := _world == null or _world.get_progression(Unit.PLAYER_TEAM) == null \
+			or data.required_era <= _world.get_progression(Unit.PLAYER_TEAM).era
+		button.disabled = (not affordable or not era_ok) and not button.button_pressed
 		button.tooltip_text = "%s\n%s  ·  %.0f с\n%s" % [_title(data.display_name, data.hotkey),
 			_format_cost(data.cost), data.build_time, data.description] + ("" if affordable else
-			"\nНе хватает: %s" % _ledger.describe_shortfall(data.cost))
+			"\nНе хватает: %s" % _ledger.describe_shortfall(data.cost)) + ("" if era_ok else
+			"\nНужна эпоха: %s" % Progression.era_name(data.required_era))
 
 
 func bind_population(manager: PopulationManager) -> void:
@@ -1103,6 +1106,7 @@ var _chronicle: Chronicle
 var _story_panel: PanelContainer
 var _story_title: Label
 var _story_speaker: Label
+var _story_portrait: TextureRect
 var _story_text: Label
 var _story_next: Button
 var _story_lines: Array = []
@@ -1126,7 +1130,7 @@ func _build_story_widgets() -> void:
 	_story_panel = PanelContainer.new()
 	_story_panel.name = "Story"
 	_story_panel.add_theme_stylebox_override(&"panel", UiStyle.console_box())
-	_story_panel.custom_minimum_size = Vector2(600, 0)
+	_story_panel.custom_minimum_size = Vector2(620, 0)
 	_story_panel.visible = false
 	add_child(_story_panel)
 	var box := VBoxContainer.new()
@@ -1135,12 +1139,24 @@ func _build_story_widgets() -> void:
 	_story_title = _diplo_label("", 18, UiStyle.TITLE)
 	_story_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	box.add_child(_story_title)
-	_story_speaker = _diplo_label("", 14, UiStyle.HOTKEY)
-	box.add_child(_story_speaker)
+	var body := HBoxContainer.new()
+	body.add_theme_constant_override(&"separation", 12)
+	box.add_child(body)
+	_story_portrait = TextureRect.new()
+	_story_portrait.custom_minimum_size = Vector2(128, 128)
+	_story_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_story_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_story_portrait.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	body.add_child(_story_portrait)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override(&"separation", 4)
+	body.add_child(words)
+	_story_speaker = _diplo_label("", 15, UiStyle.HOTKEY)
+	words.add_child(_story_speaker)
 	_story_text = _diplo_label("", 14, UiStyle.TEXT)
 	_story_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_story_text.custom_minimum_size.x = 570
-	box.add_child(_story_text)
+	_story_text.custom_minimum_size.x = 440
+	words.add_child(_story_text)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_END
 	_story_next = _diplo_action_button("Далее", &"")
@@ -1194,6 +1210,7 @@ func _show_story_page() -> void:
 	var line: Array = _story_lines[_story_page]
 	_story_speaker.text = line[0]
 	_story_text.text = line[1]
+	_story_portrait.texture = Chronicle.portrait_of(line[0])
 	_story_next.text = "Далее" if _story_page < _story_lines.size() - 1 else "Закрыть"
 	_story_panel.reset_size()
 	var view := get_viewport().get_visible_rect().size
@@ -1252,6 +1269,86 @@ func _place_tracker() -> void:
 		return
 	var y := _hero_bar.position.y + (_hero_bar.size.y + 6.0 if _hero_bar.get_child_count() > 0 else 0.0)
 	_tracker.position = Vector2(6, y)
+
+
+# --- Tutorial tip over the console --------------------------------------------------------
+
+var _tutorial: Tutorial
+var _tip_panel: PanelContainer
+var _tip_title: Label
+var _tip_text: Label
+var _tip_button: Button
+var _tip_done_left: float = 0.0
+
+
+func bind_tutorial(tutorial: Tutorial) -> void:
+	_tutorial = tutorial
+	tutorial.changed.connect(_refresh_tip)
+	_tip_panel = PanelContainer.new()
+	_tip_panel.name = "TutorialTip"
+	_tip_panel.add_theme_stylebox_override(&"panel", UiStyle.console_box())
+	_tip_panel.custom_minimum_size = Vector2(430, 0)
+	add_child(_tip_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override(&"separation", 4)
+	_tip_panel.add_child(box)
+	var head := HBoxContainer.new()
+	_tip_title = _diplo_label("", 13, UiStyle.TITLE)
+	_tip_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(_tip_title)
+	_tip_button = _diplo_action_button("Пропустить обучение", &"")
+	_tip_button.pressed.connect(_on_tip_button)
+	head.add_child(_tip_button)
+	box.add_child(head)
+	_tip_text = _diplo_label("", 13, UiStyle.TEXT)
+	_tip_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tip_text.custom_minimum_size.x = 410
+	box.add_child(_tip_text)
+	_refresh_tip()
+
+
+func _refresh_tip() -> void:
+	if _tip_panel == null:
+		return
+	var text := _tutorial.get_step_text()
+	_tip_panel.visible = text != ""
+	if text == "":
+		return
+	var finished := not _tutorial.is_active()
+	_tip_title.text = "Обучение — готово" if finished else "Обучение · шаг %d из %d" % [_tutorial.step + 1, Tutorial.STEPS.size()]
+	_tip_text.text = text
+	_tip_button.text = "Закрыть" if finished else "Пропустить обучение"
+	if finished:
+		_tip_done_left = 10.0
+	_tip_panel.reset_size()
+	_place_tip()
+
+
+func _place_tip() -> void:
+	if _tip_panel == null or not _tip_panel.visible:
+		return
+	# bottom-left, above the «F1» hint: the middle of the screen (the town
+	# the camera starts on) stays free
+	_tip_panel.position = Vector2(8.0, _console.get_global_rect().position.y - _tip_panel.size.y - 30.0)
+	_tip_panel.size.y = 0.0   # shrink to the wrapped text next frame
+
+
+func _on_tip_button() -> void:
+	if _tutorial.is_active():
+		_tutorial.skip()
+	else:
+		_tip_panel.visible = false
+
+
+func get_tip_text() -> String:
+	return _tip_text.text if _tip_panel != null and _tip_panel.visible else ""
+
+
+func _tick_tip(delta: float) -> void:
+	if _tip_done_left > 0.0 and _tip_panel and _tip_panel.visible:
+		_tip_done_left -= delta
+		if _tip_done_left <= 0.0:
+			_tip_panel.visible = false
 
 
 # --- Controls window (F1) --------------------------------------------------------------
@@ -1381,6 +1478,8 @@ func _process(delta: float) -> void:
 		game_time += delta
 	_update_card_info()
 	_place_tracker()
+	_place_tip()
+	_tick_tip(delta)
 	_refresh_timer += delta
 	if _refresh_timer >= INFO_REFRESH_INTERVAL:
 		_refresh_timer = 0.0

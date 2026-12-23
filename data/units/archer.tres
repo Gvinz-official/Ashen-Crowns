@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="UnitData" format=3]
+
+[ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Лучник"
+hotkey = "R"
+move_speed = 50.0
+max_health = 75
+attack_damage = 9
+attack_range = 140.0
+attack_cooldown = 1.4
+sight_range = 180.0
+armor = 0
+role = "Стрелок"
+required_era = 1
+projectile = "arrow"
+cost = Dictionary[int, int]({4: 90, 0: 40})
+train_time = 20.0
+food_cost = 2

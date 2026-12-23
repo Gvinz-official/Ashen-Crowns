@@ -261,7 +261,7 @@ func _update_lights(node: Node2D) -> void:
 
 
 func _refresh_construction() -> void:
-	_decorated = _decorated.filter(func(n: Node2D) -> bool: return is_instance_valid(n))
+	_decorated.assign(_decorated.filter(func(n: Node2D) -> bool: return is_instance_valid(n)))
 	for node in _decorated:
 		var atmo := node.get_node_or_null(^"Atmo") as Node2D
 		if atmo and node is Building and atmo.visible != (node as Building).is_constructed:

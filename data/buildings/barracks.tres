@@ -2,16 +2,19 @@
 
 [ext_resource type="Script" path="res://scripts/buildings/building_data.gd" id="1_data"]
 [ext_resource type="PackedScene" path="res://scenes/units/swordsman.tscn" id="2_swordsman"]
+[ext_resource type="PackedScene" path="res://scenes/units/archer.tscn" id="3_archer"]
+[ext_resource type="PackedScene" path="res://scenes/units/rider.tscn" id="4_rider"]
+[ext_resource type="PackedScene" path="res://scenes/units/ram.tscn" id="5_ram"]
 
 [resource]
 script = ExtResource("1_data")
 display_name = "Казармы"
 hotkey = "B"
-description = "Обучает мечников."
+description = "Обучает мечников и лучников; с эпохой «Возрождение» — всадников, с «Железным веком» — тараны."
 buildable = true
 cost = Dictionary[int, int]({4: 160, 0: 60})
 build_time = 35.0
 footprint = Vector2i(3, 3)
-trains = Array[PackedScene]([ExtResource("2_swordsman")])
+trains = Array[PackedScene]([ExtResource("2_swordsman"), ExtResource("3_archer"), ExtResource("4_rider"), ExtResource("5_ram")])
 max_health = 900
 armor = 3

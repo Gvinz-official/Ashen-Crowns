@@ -78,6 +78,17 @@ func _run() -> void:
 	_main.match_rules.notified.connect(func(t: String) -> void: _messages.append(t))
 	var player_hall := _world.get_building_at(_world.get_center_cell())
 
+	# --- The Stone Alliance's own look (granite, slate, peak arms) -------------------------------
+	var stone_sprite := _stone.hall.get_node(^"Sprite") as Sprite2D
+	_check(stone_sprite.texture.resource_path.ends_with("town_hall_stone.png") and stone_sprite.self_modulate == Color.WHITE,
+		"the Stone Alliance's town hall is its own granite sprite, not a tinted Esterval one")
+	var stone_units: Array = _stone.get_units(Worker) + _stone.get_army()
+	_check(not stone_units.is_empty() and stone_units.all(func(u: Unit) -> bool:
+		return (u.get_node(^"Sprite") as Sprite2D).texture.resource_path.ends_with("_stone.png")),
+		"its workers and soldiers wear its colours (%d units)" % stone_units.size())
+	var own_sprite := player_hall.get_node(^"Sprite") as Sprite2D
+	_check(own_sprite.texture.resource_path.ends_with("town_hall.png"), "your own town hall keeps Esterval's look")
+
 	# --- The Ashen Order on the map -----------------------------------------------------------
 	_check(_main.rivals.size() == 2 and _ashen != null and _ashen.profile.team == 3, "two rival factions: the Stone Alliance and the Ashen Order")
 	_check(_ashen.hall.data.display_name == "Храм пепла" and _world.map_data.get_region(_ashen.hall.center_cell) == Regions.Region.ASHEN_LANDS,

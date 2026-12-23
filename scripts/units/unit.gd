@@ -85,7 +85,8 @@ var _own_ring: Texture2D
 func _ready() -> void:
 	add_to_group(&"units")
 	add_to_group(team_group(team))
-	_sprite.self_modulate = TEAM_TINTS.get(team, Color.WHITE)
+	# The faction's own sprites if it has them, else a tint (FactionSkins).
+	_sprite.self_modulate = Color.WHITE if FactionSkins.apply(_sprite, team) else TEAM_TINTS.get(team, Color.WHITE)
 	_own_ring = _ring.texture
 	if team == PLAYER_TEAM:
 		add_to_group(&"player_units")

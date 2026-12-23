@@ -197,8 +197,49 @@ func get_buildings() -> Array[Building]:
 
 # --- Construction ------------------------------------------------------------------
 
-## Next build-order scene not yet owned (counting repeats), or null.
+## Food headroom below which the AI builds housing before anything else
+## (balance pass: without it both AIs sat at their food cap for most of the
+## match while gold piled up).
+const HOUSING_HEADROOM := 4
+## Army limit growth: +2 every ARMY_GROWTH_TIME seconds, up to twice the base.
+const ARMY_GROWTH_TIME := 480.0
+
+
+## The army limit now: the profile's, growing with time so late waves use
+## the gold a faction has piled up.
+func get_max_army() -> int:
+	return profile.max_army + mini(profile.max_army, int(elapsed / ARMY_GROWTH_TIME) * 2)
+
+
+## The faction's housing building (first build-order entry that gives food
+## and trains nothing), or null.
+func _housing_scene() -> PackedScene:
+	for scene in profile.build_order:
+		var d := _data_of(scene)
+		if d.population_capacity > 0 and d.trains.is_empty():
+			return scene
+	return null
+
+
+## Next build-order scene not yet owned (counting repeats), or null. Housing
+## comes first whenever food runs short.
 func next_build() -> PackedScene:
+	var house := _housing_scene()
+	if house != null and _world.get_food_used(profile.team) + HOUSING_HEADROOM >= _world.get_population_capacity(profile.team) \
+			and next_order_build() != null and _data_of(next_order_build()).population_capacity == 0:
+		return house
+	if house != null and next_order_build() == null \
+			and _world.get_food_used(profile.team) + HOUSING_HEADROOM >= _world.get_population_capacity(profile.team) \
+			and _world.get_population_capacity(profile.team) < MAX_FOOD_CAP:
+		return house
+	return next_order_build()
+
+
+## Food cap past which the AI stops adding housing.
+const MAX_FOOD_CAP := 60
+
+
+func next_order_build() -> PackedScene:
 	var wanted := {}
 	for scene in profile.build_order:
 		var data := _data_of(scene)
@@ -287,11 +328,29 @@ func _most_needed_resource(workers: Array) -> ResourceType.Type:
 	for type: int in profile.gather_weights:
 		if ledger.get_free_space(type) < FULL_STORAGE_MARGIN:
 			continue   # nowhere to put it: send workers elsewhere
-		var score := float(counts.get(type, 0)) / float(profile.gather_weights[type])
+		var score := float(counts.get(type, 0)) / _gather_weight(type)
 		if score < best_score:
 			best_score = score
 			best = type
 	return best
+
+
+## Balance pass: a resource that runs short while the other piles up gets
+## three times the workers (the simulation showed AIs with 7000 gold and no
+## wood, unable to train anything).
+const SHORT_STOCK := 200
+const PILED_STOCK := 1000
+
+
+func _gather_weight(type: int) -> float:
+	var w := float(profile.gather_weights[type])
+	var piled := false
+	for other: int in profile.gather_weights:
+		if other != type and ledger.get_amount(other) >= PILED_STOCK:
+			piled = true
+	if ledger.get_amount(type) < SHORT_STOCK and piled:
+		w *= 3.0
+	return w
 
 
 func _find_source(type: ResourceType.Type) -> Node2D:
@@ -315,12 +374,28 @@ func _manage_training() -> void:
 	for b in get_buildings():
 		if not b.can_train():
 			continue
-		for scene in profile.army_scenes:
-			if not b.data.trains.has(scene):
-				continue
+		# A mixed army: the kind it has fewest of first (an era-locked kind,
+		# such as the ram, simply fails to queue and the next one is tried).
+		var kinds := profile.army_scenes.filter(func(sc: PackedScene) -> bool: return b.data.trains.has(sc))
+		kinds.sort_custom(_fewer_of)
+		for scene: PackedScene in kinds:
 			var army := get_army().size() + _queued_army()
-			if army < profile.max_army and b.queue.size() < profile.train_queue_size:
-				b.enqueue(scene)
+			if army >= get_max_army() or b.queue.size() >= profile.train_queue_size:
+				break
+			if b.enqueue(scene) == "":
+				break
+
+
+func _count_kind(scene: PackedScene) -> int:
+	var data := Building.unit_data_of(scene)
+	var n := get_army().filter(func(u: Unit) -> bool: return u.data == data).size()
+	for b in get_buildings():
+		n += _queued(b, scene)
+	return n
+
+
+func _fewer_of(a: PackedScene, b: PackedScene) -> bool:
+	return _count_kind(a) < _count_kind(b)
 
 
 ## Army units waiting in every training queue of the faction.

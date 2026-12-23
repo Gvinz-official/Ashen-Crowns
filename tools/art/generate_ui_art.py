@@ -311,8 +311,8 @@ def menu_background():
     out[rim, 1] = np.minimum(255, out[rim, 1] + 14)
     out[ha[..., 3] < 255] = 0
     hall_img = Image.fromarray(out.clip(0, 255).astype(np.uint8), "RGBA")
-    hx, hy = 400 - 208, 548 - 300
-    plateau(arr, by, (hx + 208, hy + 184))
+    hx, hy = 400 - 208, 528 - 356   # the hall's pivot (208, 356) on the hilltop
+    plateau(arr, by, (hx + 208, hy + 264))   # P(0, 0) of the hall canvas
     base = Image.fromarray(arr, "RGBA")
     base.alpha_composite(hall_img, (hx, hy))
     arr = np.array(base)

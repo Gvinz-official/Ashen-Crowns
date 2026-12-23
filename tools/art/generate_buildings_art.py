@@ -73,6 +73,10 @@ def banner_sprite(field="burgundy", trim="gold", emblem="crown", pole_h=52, w=20
         R.rect(cx - 5, cy - 3, cx - 0.5, cy + 3, g)
         R.rect(cx + 0.5, cy - 3, cx + 5, cy + 3, g)
         R.line((cx, cy - 3), (cx, cy + 3), R.m(BEAM), width=1)
+    elif emblem == "mountain":   # Stone Alliance: a peak with a snow cap
+        R.poly([(cx - 6, cy + 4), (cx - 1.5, cy - 4), (cx + 1, cy - 1), (cx + 2.5, cy - 3), (cx + 6, cy + 4)], g,
+               normal=(-0.3, -0.5, 0.8))
+        R.poly([(cx - 3.2, cy - 1), (cx - 1.5, cy - 4), (cx + 0.2, cy - 1.8)], R.m(ramp("#c8d0d8", "#f4f8fc"), "glow"))
     elif emblem == "flame":
         R.poly([(cx - 4, cy + 4), (cx + 4, cy + 4), (cx + 2, cy - 1), (cx + 0.5, cy - 6), (cx - 1, cy - 1),
                 (cx - 2.5, cy - 3)], g, normal=(0, -0.3, 1))
@@ -201,12 +205,33 @@ def chimney(c, x0, y0, s, z0, z1, seed):
 # ---------------------------------------------------------------------------
 # Esterval
 # ---------------------------------------------------------------------------
-def build_town_hall():
-    W, H, OX, OY = 212, 196, 104, 92
+def hall_tower(c, x0, y0, s, z1, seed, roof_z=28, banner=None):
+    """A square stone tower with arrow slits, a parapet and a slate spire."""
+    slits = lambda shade: overlay(stone(STONE_C, shade, seed, 10, 7), [
+        (int(s * 32) - 2, z1 - 22, int(s * 32) + 1, z1 - 12, lambda a, b, w, h: GLASS[0]),
+        (int(s * 32) - 2, z1 - 48, int(s * 32) + 1, z1 - 38, lambda a, b, w, h: GLASS[0])])
+    c.box(x0, y0, x0 + s, y0 + s, 0, z1, slits(LIT), slits(SHADE), ao=False)
+    d = 0.04
+    c.box(x0 - d, y0 - d, x0 + s + d, y0 + s + d, z1, z1 + 5, stone(STONE_C, LIT, seed + 1, 6, 5),
+          stone(STONE_C, SHADE, seed + 1, 6, 5), flagstones(STONE_C, TOP, seed, 6), ao=False)
+    apex = pyramid_roof(c, x0 - d, y0 - d, x0 + s + d, y0 + s + d, z1 + 5, z1 + 5 + roof_z,
+                        shingles(SLATE, 0, seed, 4, 6), shingles(SLATE, -2, seed + 1, 4, 6))
+    if banner:
+        img, piv = banner_sprite(*banner, pole_h=26, w=12, h=16)
+        c.paste(img, apex, piv)
+    return apex
+
+
+def build_town_hall(level=1):
+    """Town Hall; level 2 (era «Возрождение») adds a keep tower, level 3
+    («Железный век» and later) a stone upper floor and three towers."""
+    W, H, OX, OY = 212, 236, 104, 132
     c = Iso(W, H, OX, OY)
     plat_r = STONE_C
     c.box(0.12, 0.12, 2.88, 2.88, 0, 4, stone(plat_r, LIT, 1, 18, 8), stone(plat_r, SHADE, 1, 18, 8),
           flagstones(plat_r, TOP, 2, 16))
+    if level >= 2:   # the keep rises behind the hall
+        hall_tower(c, 0.2, 0.2, 0.62, 100, 31, 30, ("burgundy", "gold", "crown"))
     gf_l = overlay(stone(STONE, LIT, 3, 14, 8, mossy=0.25), [
         (29, 0, 39, 17, door(WOOD, IRON, STONE, LIT, handle=GOLD[4])),
         (9, 8, 16, 16, window(STONE, LIT, lit=True)), (52, 8, 59, 16, window(STONE, LIT)),
@@ -218,11 +243,13 @@ def build_town_hall():
     # stone steps in front of the door, lantern posts
     c.box(1.25, 2.55, 1.75, 2.85, 0, 3, stone(STONE_C, LIT, 5, 10, 3), stone(STONE_C, SHADE, 5, 10, 3),
           flagstones(STONE_C, TOP, 5, 8))
-    uf_l = overlay(timber(PLASTER, BEAM, LIT, posts=30), [
+    upper = (lambda shade: stone(STONE_C, shade, 61, 14, 8)) if level >= 3 else \
+        (lambda shade: timber(PLASTER, BEAM, shade, posts=30))
+    uf_l = overlay(upper(LIT), [
         (12, 6, 19, 16, window(BEAM, LIT, lit=True)), (31, 6, 38, 16, window(BEAM, LIT)),
         (50, 6, 57, 16, window(BEAM, LIT, lit=True)),
     ])
-    uf_r = overlay(timber(PLASTER, BEAM, SHADE, posts=30), [
+    uf_r = overlay(upper(SHADE), [
         (20, 6, 27, 16, window(BEAM, SHADE)), (46, 6, 53, 16, window(BEAM, SHADE, lit=True)),
     ])
     c.box(0.38, 0.38, 2.62, 2.62, 28, 50, uf_l, uf_r)
@@ -256,8 +283,45 @@ def build_town_hall():
     c.paste(b, c.P(2.75, 0.9, 4), bp)
     s_, sp = sack_sprite()
     c.paste(s_, c.P(2.78, 1.25, 4), sp)
+    if level >= 3:   # corner towers in front: a castle
+        hall_tower(c, 0.14, 2.24, 0.5, 64, 41, 22, ("burgundy", "gold", "crown"))
+        hall_tower(c, 2.24, 0.14, 0.5, 64, 51, 22, ("burgundy", "gold", "crown"))
     c.ground_shadow(2.88, 0.12, 2.88)
     return c, dict(footprint=(0.12, 0.12, 2.88, 2.88), roof=("x", 50, 88))
+
+
+def build_tower():
+    """Watch tower (1x1): stone shaft with slits, a timber fighting platform
+    with a parapet, a slate spire and a pennant."""
+    W, H, OX, OY = 84, 150, 42, 108
+    c = Iso(W, H, OX, OY)
+    x0, y0, x1, y1 = 0.22, 0.22, 0.78, 0.78
+    c.box(0.12, 0.12, 0.88, 0.88, 0, 4, rubble_stone(STONE, LIT, 3), rubble_stone(STONE, SHADE, 4),
+          flagstones(STONE_C, TOP, 5, 8))
+    slit = lambda w, h_: (lambda a, b, ww, hh: GLASS[0])
+    left = overlay(stone(STONE_C, LIT, 6, 10, 7, mossy=0.3), [(7, 10, 10, 20, slit(0, 0)), (7, 34, 10, 44, slit(0, 0))])
+    right = overlay(stone(STONE_C, SHADE, 7, 10, 7), [(7, 22, 10, 32, slit(0, 0))])
+    c.box(x0, y0, x1, y1, 4, 58, left, right, record=True)
+    # timber platform overhanging on beams, with a plank parapet
+    c.box(x0 - 0.1, y0 - 0.1, x1 + 0.1, y1 + 0.1, 58, 61, flat(BEAM[3]), flat(BEAM[1]), planks(WOOD, TOP, 8, 6), ao=False)
+    for k in range(4):
+        t = 0.08 + k * 0.28
+        p = c.P(x0 - 0.06 + t, y1 + 0.08, 58)
+        c.line(p, (p[0] - 3, p[1] + 10), BEAM[1], 2)
+    def parapet(shade):
+        def f(s_, t, la, lb):
+            if int(t) >= int(lb) - 4 and int(s_) % 12 < 5:
+                return None
+            return tone(WOOD, 1 if int(s_) % 6 == 0 else 3, shade)
+        return f
+    c.box(x0 - 0.1, y0 - 0.1, x1 + 0.1, y1 + 0.1, 61, 70, parapet(LIT), parapet(SHADE), ao=False)
+    apex = pyramid_roof(c, x0 - 0.02, y0 - 0.02, x1 + 0.02, y1 + 0.02, 70, 96,
+                        shingles(SLATE, 0, 9, 4, 6), shingles(SLATE, -2, 10, 4, 6))
+    img, piv = banner_sprite("burgundy", "gold", "crown", pole_h=22, w=10, h=12)
+    c.paste(img, apex, piv)
+    c.mark("lamp", c.P(x1 + 0.1, y1 + 0.1, 66))
+    c.ground_shadow(0.88, 0.12, 0.88)
+    return c, dict(footprint=(0.1, 0.1, 0.9, 0.9), roof=None)
 
 
 def build_warehouse():
@@ -658,7 +722,10 @@ def build_sanctum():
 
 
 BUILDINGS = [
-    ("town_hall", build_town_hall, (212, 196, 104, 92)),
+    ("town_hall", build_town_hall, (212, 236, 104, 132)),
+    ("town_hall_keep", lambda: build_town_hall(2), (212, 236, 104, 132)),
+    ("town_hall_castle", lambda: build_town_hall(3), (212, 236, 104, 132)),
+    ("watch_tower", build_tower, (84, 150, 42, 108)),
     ("warehouse", build_warehouse, (148, 132, 74, 60)),
     ("house", build_house, (148, 118, 74, 50)),
     ("academy", build_academy, (148, 150, 74, 82)),
