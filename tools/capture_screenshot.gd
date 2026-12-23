@@ -18,6 +18,7 @@ extends SceneTree
 ## ashen — the Ashen Order's town revealed, a fire priest selected;
 ## shop — a Merchant's Stall and a hero carrying items, the hero selected;
 ## construction — three barracks sites at 10%, 40% and 80% (art stages);
+## build_menu — the building list with the info panel over the card;
 ## title / title:new_game / title:settings — the main menu and its pages.
 
 func _initialize() -> void:
@@ -100,6 +101,12 @@ func _run() -> void:
 				shop.buy(load("res://data/items/%s.tres" % item))
 			focus = shop.center_cell - world.get_center_cell()
 			selection.select(hero)
+		"build_menu":   # a worker's building list, the barracks button hovered
+			if not workers.is_empty():
+				selection.select(workers[0])
+			var hud := main.get_node("HUD") as HUD
+			hud._open_build_list()
+			hud.get_build_button(2).mouse_entered.emit()
 		"construction":   # three barracks sites: foundation, framework, walls rising
 			var ledger: ResourceLedger = main.get_node("ResourceLedger")
 			var scene: PackedScene = load("res://scenes/buildings/barracks.tscn")

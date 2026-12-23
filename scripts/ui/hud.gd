@@ -205,6 +205,7 @@ func _ready() -> void:
 	UiStyle.style_bar(_train_progress, Color(0.85, 0.7, 0.35))
 	UiStyle.style_bar(_research_progress, Color(0.45, 0.62, 0.9))
 	_group_grid.get_parent().move_child(_group_grid, 0)
+	_build_card_info()
 	_build_card_buttons()
 	_build_centre_buttons()
 	_build_hero_widgets()
@@ -283,11 +284,102 @@ func _build_top_bar() -> void:
 
 ## A command-card button; after it acts the panel refreshes at once (not
 ## only on the next timer tick), so queues and "cancel" are up to date.
-func _card_button(icon: Texture2D, key: String) -> Button:
+func _card_button(icon: Texture2D, key: String, info_panel: bool = true) -> Button:
 	var button := CommandCard.make_button(icon, key)
+	if info_panel:
+		button.mouse_entered.connect(_on_card_hover.bind(button))
+		button.mouse_exited.connect(_on_card_unhover.bind(button))
+	else:
+		(button as CommandCard.CardButton).uses_info_panel = false
 	button.pressed.connect(_click_sound)
 	button.pressed.connect(_refresh_selection, CONNECT_DEFERRED)
 	return button
+
+
+# --- Card info panel --------------------------------------------------------------------
+## Above the command card: name, cost and description of the hovered button,
+## or of the building being placed (pinned until placement ends).
+
+var _card_info: PanelContainer
+var _card_info_title: Label
+var _card_info_body: Label
+var _card_info_hovered: Button
+var _card_info_pinned: Button
+var _card_info_text := ""
+
+const CARD_INFO_WIDTH := 320.0
+
+
+func _build_card_info() -> void:
+	_card_info = PanelContainer.new()
+	_card_info.name = "CardInfo"
+	_card_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box := UiStyle.console_box()
+	box.set_content_margin_all(10)
+	_card_info.add_theme_stylebox_override(&"panel", box)
+	var col := VBoxContainer.new()
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override(&"separation", 3)
+	_card_info.add_child(col)
+	_card_info_title = Label.new()
+	_card_info_title.add_theme_color_override(&"font_color", UiStyle.TITLE)
+	_card_info_title.add_theme_font_size_override(&"font_size", 14)
+	col.add_child(_card_info_title)
+	_card_info_body = Label.new()
+	_card_info_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_card_info_body.custom_minimum_size.x = CARD_INFO_WIDTH
+	_card_info_body.add_theme_color_override(&"font_color", UiStyle.TEXT)
+	_card_info_body.add_theme_font_size_override(&"font_size", 12)
+	col.add_child(_card_info_body)
+	_card_info.visible = false
+	add_child(_card_info)
+
+
+func _on_card_hover(button: Button) -> void:
+	_card_info_hovered = button
+
+
+func _on_card_unhover(button: Button) -> void:
+	if _card_info_hovered == button:
+		_card_info_hovered = null
+
+
+## The button whose description the panel shows (hover wins over the pin).
+func get_card_info_button() -> Button:
+	for b: Button in [_card_info_hovered, _card_info_pinned]:
+		if is_instance_valid(b) and b.is_visible_in_tree() and b.tooltip_text != "":
+			return b
+	if is_instance_valid(_card_info_pinned) and _card_info_pinned.tooltip_text != "":
+		return _card_info_pinned   # placing: the build list may be hidden
+	return null
+
+
+func get_card_info_text() -> String:
+	return _card_info_text if _card_info != null and _card_info.visible else ""
+
+
+func _update_card_info() -> void:
+	if _card_info == null:
+		return
+	var b := get_card_info_button()
+	if b == null:
+		_card_info.visible = false
+		_card_info_text = ""
+		return
+	var text := b.tooltip_text
+	if b == _card_info_pinned and b != _card_info_hovered:
+		text = "Строится: " + text + "\nЛКМ — поставить  ·  Shift — ещё одно  ·  Esc — отмена"
+	if text != _card_info_text:
+		_card_info_text = text
+		var lines := text.split("\n", true, 1)
+		_card_info_title.text = lines[0]
+		_card_info_body.text = lines[1] if lines.size() > 1 else ""
+		_card_info_body.visible = lines.size() > 1
+		_card_info.reset_size()
+	var slot := %CardSlot as Control
+	var rect := slot.get_global_rect()
+	_card_info.global_position = Vector2(rect.end.x - _card_info.size.x, _console.get_global_rect().position.y - _card_info.size.y - 2)
+	_card_info.visible = true
 
 
 func _click_sound() -> void:
@@ -409,6 +501,7 @@ func bind_world(world: WorldMap, camera: RTSCamera) -> void:
 ## Esc belongs to the placer, so "back" gives up its hotkey.
 func set_placing(index: int) -> void:
 	_placing = index
+	_card_info_pinned = _build_buttons[index] if index >= 0 and index < _build_buttons.size() else null
 	for i in _build_buttons.size():
 		_build_buttons[i].set_pressed_no_signal(i == index)
 	CommandCard.set_hotkey(_back_button, "" if index >= 0 else "Esc")
@@ -1033,6 +1126,7 @@ func _refresh_era() -> void:
 func _process(delta: float) -> void:
 	if not get_tree().paused:
 		game_time += delta
+	_update_card_info()
 	_refresh_timer += delta
 	if _refresh_timer >= INFO_REFRESH_INTERVAL:
 		_refresh_timer = 0.0
@@ -1264,7 +1358,7 @@ func _refresh_revive_buttons() -> void:
 	_revive_buttons.clear()
 	_revive_heroes = fallen
 	for hero in fallen:
-		var b := _card_button(portrait_of(hero), hero.data.hotkey)
+		var b := _card_button(portrait_of(hero), hero.data.hotkey, false)
 		var altar := _trainer
 		b.pressed.connect(func() -> void: revive_requested.emit(altar, hero))
 		_revive_buttons.append(b)

@@ -134,6 +134,67 @@ W, H = 1280, 720
 SKY = ["#0e0a16", "#160e1e", "#1e1224", "#2a1626", "#3a1a26", "#4e2024", "#682a22", "#843822", "#a44c24", "#c4662a", "#de8a3a"]
 
 
+def plateau(arr, by, origin, r0=-0.45, r1=3.45, drop=260):
+    """Grassy hilltop under the Town Hall: an iso plateau around the hall's
+    footprint (P(0,0) at `origin`, cells 64x32 texels) with a dirt path from
+    the door, and an earth slope below its front edges fading into the hill."""
+    ox, oy = origin
+    rng = random.Random(21)
+    grass = np.array([rgb(c) for c in ("#140f12", "#1c1416", "#261b1b", "#30221e", "#3c2b22", "#4a3526")], np.uint8)
+    dirt = np.array([rgb(c) for c in ("#1e1412", "#2a1c16", "#3a281c", "#4a3422")], np.uint8)
+    slope = np.array([rgb(c) for c in ("#0e080b", "#0e080b", "#120a0d", "#2a1418")], np.uint8)
+    h, w = arr.shape[:2]
+    ys, xs = np.mgrid[0:h, 0:w]
+    sx, sy = xs + 0.5 - ox, ys + 0.5 - oy
+    gx = (sx / 64 + sy / 32) / 2
+    gy = (sy / 32 - sx / 64) / 2
+    noise = np.array([[rng.random() for _ in range(w // 6 + 2)] for _ in range(h // 6 + 2)])
+    nz = noise[ys // 6, xs // 6]
+    edge = 0.12 * nz
+    top = (gx > r0 + edge) & (gx < r1 - edge) & (gy > r0 + edge) & (gy < r1 - edge)
+    # slope: pixels below the two front edges (gx = r1 side and gy = r1 side)
+    below = np.zeros_like(top)
+    for k in range(1, drop):
+        up_gx = ((sx) / 64 + (sy - k) / 32) / 2
+        up_gy = ((sy - k) / 32 - sx / 64) / 2
+        wd = k * 0.0075 * (0.8 + 0.4 * nz)     # widen with depth: sloped hillsides
+        hit = (up_gx > r0 - wd) & (up_gx < r1 + wd) & (up_gy > r0 - wd) & (up_gy < r1 + wd) & ~top
+        below |= hit
+    # grass: darker towards the front, lit rim along the far edges (sunset behind)
+    shade = 0.5 - 0.07 * (gx + gy - 3) + (nz - 0.5) * 0.3 + (by - 0.5) * 0.3
+    rim = np.minimum(gx - r0, gy - r0) < 0.18
+    gi = np.clip((shade * len(grass)).astype(int), 0, len(grass) - 1)
+    gi[rim] = len(grass) - 1
+    path = (gx > 1.25) & (gx < 1.75) & (gy > 2.8) & ((gx - 1.5) ** 2 * 6 < (gy - 2.6))
+    di = np.clip(((0.5 + (nz - 0.5) * 0.6 + (by - 0.5) * 0.4) * len(dirt)).astype(int), 0, len(dirt) - 1)
+    # the slope is the hill itself: dark, with a thin lit lip under the edge
+    lip = np.zeros_like(top)
+    for k in range(1, 4):
+        up_gx = (sx / 64 + (sy - k) / 32) / 2
+        up_gy = ((sy - k) / 32 - sx / 64) / 2
+        lip |= (up_gx > r0) & (up_gx < r1) & (up_gy > r0) & (up_gy < r1)
+    si = np.where(lip, 3, np.where(by < 0.15 * nz, 2, 0))
+    out = arr[..., :3]
+    out[below] = slope[si[below]]
+    out[top] = grass[gi[top]]
+    out[top & path] = dirt[di[top & path]]
+    # grass tufts and a few stones on the plateau
+    for _ in range(260):
+        x, y = rng.randrange(w), rng.randrange(h)
+        if top[y, x] and not path[y, x]:
+            c = grass[min(len(grass) - 1, gi[y, x] + 2)]
+            for k in range(rng.randint(2, 4)):
+                if 0 <= y - k < h:
+                    out[y - k, x] = c if k else grass[gi[y, x]]
+    for _ in range(14):
+        x, y = rng.randrange(w), rng.randrange(h)
+        if top[y, x]:
+            for dy in range(-2, 2):
+                for dx in range(-3, 4):
+                    if dx * dx / 9 + dy * dy / 4 <= 1 and 0 <= y + dy < h and 0 <= x + dx < w:
+                        out[y + dy, x + dx] = rgb("#4a3e3a") if dy < 0 else rgb("#2a2224")
+
+
 def menu_background():
     rng = random.Random(4)
     ys, xs = np.mgrid[0:H, 0:W]
@@ -231,8 +292,9 @@ def menu_background():
     out[rim, 1] = np.minimum(255, out[rim, 1] + 14)
     out[ha[..., 3] < 255] = 0
     hall_img = Image.fromarray(out.clip(0, 255).astype(np.uint8), "RGBA")
-    base = Image.fromarray(arr, "RGBA")
     hx, hy = 400 - 208, 548 - 300
+    plateau(arr, by, (hx + 208, hy + 184))
+    base = Image.fromarray(arr, "RGBA")
     base.alpha_composite(hall_img, (hx, hy))
     arr = np.array(base)
     # crown with glow

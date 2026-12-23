@@ -27,12 +27,15 @@ func get_data(index: int) -> BuildingData:
 	return _data_cache[index]
 
 
-## First sprite texture of the building, used as the menu icon.
+## Menu icon: assets/ui/buildings/<sprite name>.png (32x32, made by
+## tools/art/generate_icons_art.py), else the building's first sprite texture.
 func get_icon(index: int) -> Texture2D:
 	var state := scenes[index].get_state()
 	for i in state.get_node_count():
 		if state.get_node_type(i) == &"Sprite2D":
 			for p in state.get_node_property_count(i):
 				if state.get_node_property_name(i, p) == &"texture":
-					return state.get_node_property_value(i, p)
+					var texture: Texture2D = state.get_node_property_value(i, p)
+					var icon_path := "res://assets/ui/buildings/%s.png" % texture.resource_path.get_file().get_basename()
+					return load(icon_path) if ResourceLoader.exists(icon_path) else texture
 	return null

@@ -13,6 +13,16 @@ const COLUMNS := 4
 const SLOTS := 12
 const BUTTON_SIZE := Vector2(46, 46)
 
+## A card button. Its description is shown by the HUD's info panel above the
+## card (instantly, and pinned while a building is being placed), so the
+## engine's delayed tooltip is suppressed; `tooltip_text` still holds the text.
+class CardButton extends Button:
+	var uses_info_panel := true
+
+	func _get_tooltip(_at_position: Vector2) -> String:
+		return "" if uses_info_panel else tooltip_text
+
+
 var _cells: Array[Control] = []
 var _shown: Array = []   # Button or null per slot
 
@@ -70,7 +80,7 @@ func is_showing(button: Button) -> bool:
 ## A square command button with an icon and, in the corner, its hotkey.
 ## `key` is a Latin letter or "Esc" (empty: no hotkey).
 static func make_button(icon: Texture2D, key: String) -> Button:
-	var b := Button.new()
+	var b := CardButton.new()
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = BUTTON_SIZE
 	b.icon = icon

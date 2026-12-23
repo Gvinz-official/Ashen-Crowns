@@ -132,6 +132,15 @@ func _run() -> void:
 	_check(_hud.is_build_list_open() and _slots().size() == 7 and _slots()[11] == "Esc", "B opens the building list (with «back» on Esc)")
 	_check(_slots().values().slice(0, 6) == ["H", "L", "B", "K", "T", "Y"],
 		"buildings with their hotkeys: house H, warehouse L, barracks B, academy K, altar T, shop Y")
+	var barracks_button := _hud.get_build_button(2)
+	barracks_button.mouse_entered.emit()
+	await process_frame
+	var info := _hud.get_card_info_text()
+	_check(info.begins_with("Казармы") and info.contains("золота") and info.contains(" с\n"),
+		"hovering a building shows its name, cost, time and description at once (%s)" % info.get_slice("\n", 0))
+	barracks_button.mouse_exited.emit()
+	await process_frame
+	_check(_hud.get_card_info_text() == "", "the info panel hides when the mouse leaves")
 	_key(KEY_ESCAPE)
 	await process_frame
 	_check(not _hud.is_build_list_open() and _slots().has(8), "Esc goes back to the orders")
@@ -140,8 +149,13 @@ func _run() -> void:
 	_key(KEY_H)
 	await process_frame
 	_check(_placer.is_active() and _hud.get_build_button(0).button_pressed, "B, H: placing a house")
+	await process_frame
+	_check(_hud.get_card_info_text().begins_with("Строится: Дом"),
+		"while placing, the panel names the building (%s)" % _hud.get_card_info_text().get_slice("\n", 0))
 	_key(KEY_ESCAPE)
 	await process_frame
+	await process_frame
+	_check(_hud.get_card_info_text() == "", "the panel goes away when placement is cancelled")
 	_check(not _placer.is_active() and not _hud.is_build_list_open() and _selection.get_selected() == worker,
 		"Esc cancels placement first, the worker stays selected and the card shows its orders")
 

@@ -419,6 +419,31 @@ ABILITIES = {
 ITEMS = {k[3:]: v for k, v in globals().items() if k.startswith("it_")}
 
 
+def building_icon(name):
+    """32x32 menu icon from the finished building sprite: shadow dropped,
+    cropped to the opaque body, scaled down smoothly, re-outlined."""
+    import numpy as np
+    from PIL import Image
+    from ac_kit import OUT_BUILD, add_outline
+    src = Image.open(OUT_BUILD / f"{name}.png").convert("RGBA")
+    arr = np.array(src)
+    arr[arr[..., 3] < 255] = 0
+    body = Image.fromarray(arr, "RGBA")
+    body = body.crop(body.getbbox())
+    k = 30.0 / max(body.width, body.height)
+    small = body.resize((max(1, round(body.width * k)), max(1, round(body.height * k))), Image.LANCZOS)
+    a = np.array(small)
+    a[..., 3] = np.where(a[..., 3] >= 128, 255, 0)
+    small = add_outline(Image.fromarray(a, "RGBA"), darken=0.35)
+    out = Image.new("RGBA", (S, S))
+    out.alpha_composite(small, ((S - small.width) // 2, S - small.height - (S - small.height) // 4))
+    return out
+
+
+BUILDING_ICONS = ["town_hall", "warehouse", "house", "academy", "barracks", "altar", "merchant_stall",
+                  "ashen_temple", "ashen_cell", "fire_sanctum"]
+
+
 def main():
     for name, fn in COMMANDS.items():
         save(icon(fn), OUT_UI / "commands" / f"{name}.png")
@@ -426,6 +451,8 @@ def main():
         save(icon(fn, seal), OUT_UI / "abilities" / f"{name}.png")
     for name, fn in ITEMS.items():
         save(icon(fn), OUT_UI / "items" / f"{name}.png")
+    for name in BUILDING_ICONS:   # needs generate_buildings_art.py first
+        save(building_icon(name), OUT_UI / "buildings" / f"{name}.png")
     save(icon(r_gold), OUT_UI / "icon_gold.png")
     save(icon(r_wood), OUT_UI / "icon_wood.png")
     save(icon(r_food), OUT_UI / "icon_food.png")
