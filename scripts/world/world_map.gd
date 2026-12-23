@@ -39,6 +39,8 @@ const POI_SCENES := {
 
 var map_data: MapData
 var nav: NavGrid
+## Stances and relations between factions (milestone 7.3); null in bare tests.
+var diplomacy: Diplomacy
 
 var _props_by_cell: Dictionary = {}      # Vector2i -> WorldProp
 var _resources_by_cell: Dictionary = {}  # Vector2i -> ResourceNode (not depleted)
@@ -403,6 +405,27 @@ func award_bounty(team: int, amount: int, world_pos: Vector2) -> void:
 	bounty_awarded.emit(team, amount, world_pos)
 	if team == Unit.PLAYER_TEAM or (fog and fog.is_visible_cell(world_to_cell(world_pos))):
 		FloatingText.spawn(_objects, world_pos, "+%d" % amount, Color(1.0, 0.86, 0.35))
+
+
+## Teams that fight each other: different teams at war (creeps fight all).
+func are_enemies(a: int, b: int) -> bool:
+	if diplomacy != null:
+		return diplomacy.are_enemies(a, b)
+	return a != b
+
+
+func are_allies(a: int, b: int) -> bool:
+	return a == b or (diplomacy != null and diplomacy.are_allies(a, b))
+
+
+## The player sees what `team` sees (its own team and allies).
+func shares_vision(team: int) -> bool:
+	return team == Unit.PLAYER_TEAM or (diplomacy != null and diplomacy.are_allies(Unit.PLAYER_TEAM, team))
+
+
+func on_unit_killed(victim: Unit, killer: Unit) -> void:
+	if diplomacy != null and is_instance_valid(killer):
+		diplomacy.on_unit_killed(victim, killer.team)
 
 
 ## Layer for spell effects and floating text (y-sorted objects).

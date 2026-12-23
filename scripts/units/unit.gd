@@ -69,6 +69,7 @@ var _regen_carry: float = 0.0
 var last_attacker: Unit
 var _selected: bool = false
 var _bar: Node2D
+var _own_ring: Texture2D
 
 @onready var _sprite: Sprite2D = $Sprite
 @onready var _ring: Sprite2D = $SelectionRing
@@ -78,13 +79,10 @@ func _ready() -> void:
 	add_to_group(&"units")
 	add_to_group(team_group(team))
 	_sprite.self_modulate = TEAM_TINTS.get(team, Color.WHITE)
+	_own_ring = _ring.texture
 	if team == PLAYER_TEAM:
 		add_to_group(&"player_units")
-	else:
-		# Hostile units always show a red ring so they read as enemies.
-		_ring.texture = ENEMY_RING
-		_ring.visible = true
-		_ring.modulate.a = 0.6
+	refresh_ring()
 	health = get_max_health()
 	_known_max_health = health
 	_cell = world.world_to_cell(global_position) if world else Vector2i.ZERO
@@ -107,6 +105,19 @@ func get_display_name() -> String:
 ## (e.g. a worker stepping up to a trunk) never move it into a blocked cell.
 func get_cell() -> Vector2i:
 	return _cell
+
+
+## Other factions always show a ring: red when hostile, gold in a truce,
+## blue for allies (milestone 7.3).
+func refresh_ring() -> void:
+	if team == PLAYER_TEAM or is_dead:
+		return
+	var hostile := world == null or world.are_enemies(PLAYER_TEAM, team)
+	var allied := world != null and world.shares_vision(team)
+	_ring.texture = ENEMY_RING if hostile else _own_ring
+	_ring.self_modulate = Color.WHITE if hostile else (Color(0.55, 0.8, 1.0) if allied else Color(1.0, 0.85, 0.45))
+	_ring.visible = true
+	_ring.modulate.a = 1.0 if _selected else 0.6
 
 
 func set_selected(selected: bool) -> void:
@@ -132,7 +143,9 @@ static func count_team(tree: SceneTree, t: int) -> int:
 
 
 func is_enemy_of(other: Unit) -> bool:
-	return other != null and other.team != team
+	if other == null:
+		return false
+	return world.are_enemies(team, other.team) if world else other.team != team
 
 
 func can_attack() -> bool:
@@ -283,6 +296,7 @@ func die() -> void:
 		world.award_bounty(last_attacker.team, data.bounty, global_position)
 	if world and is_instance_valid(last_attacker) and last_attacker.team != team:
 		world.award_experience(last_attacker.team, self)
+		world.on_unit_killed(self, last_attacker)
 	_buffs.clear()
 	died.emit(self)
 	_ring.visible = false

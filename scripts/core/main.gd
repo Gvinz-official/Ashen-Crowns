@@ -46,6 +46,10 @@ var _town_hall: Building
 
 
 func _ready() -> void:
+	diplomacy = Diplomacy.new()
+	diplomacy.name = "Diplomacy"
+	add_child(diplomacy)
+	_world.diplomacy = diplomacy
 	_camera.set_bounds_polygon(_world.get_bounds_polygon())
 	_camera.global_position = _world.get_center_world()
 	_camera.zoom_level_changed.connect(_hud.set_zoom_value)
@@ -114,6 +118,12 @@ func _ready() -> void:
 	_spawn_bandit_camp()
 	if spawn_rival:
 		_spawn_rival()
+	diplomacy.notified.connect(_hud.show_message)
+	diplomacy.stance_changed.connect(_on_stance_changed)
+	_hud.diplomacy_requested.connect(_on_diplomacy_action)
+	if rival != null:
+		diplomacy.register_faction(rival)
+		_hud.bind_diplomacy(diplomacy, rival)
 	if spawn_creeps:
 		_spawn_mine_camps()
 
@@ -158,6 +168,8 @@ func _on_hud_command(command: StringName) -> void:
 
 
 var rival: AIController
+## Stances and relations with the other factions (milestone 7.3).
+var diplomacy: Diplomacy
 ## The player's era and researched technologies.
 var progression: Progression
 ## false: no rival faction (tests of other systems run without it).
@@ -225,6 +237,38 @@ func _on_camp_cleared(camp: CreepCamp, by_team: int) -> void:
 	if by_team == Unit.PLAYER_TEAM:
 		_hud.show_message("%s зачищен: +%d золота%s" % [camp.data.display_name, camp.data.get_bounty(),
 			", шахта свободна" if camp.mine else ""])
+
+
+## A treaty changed: rings, vision and the minimap follow at once.
+func _on_stance_changed(_team: int, _stance: Diplomacy.Stance) -> void:
+	for node in get_tree().get_nodes_in_group(&"units"):
+		(node as Unit).refresh_ring()
+	_world.fog.update_now()
+
+
+## Buttons of the diplomacy window.
+func _on_diplomacy_action(action: StringName) -> void:
+	if rival == null:
+		return
+	var answer := ""
+	match action:
+		&"gift_gold", &"gift_wood":
+			var type := ResourceType.Type.GOLD if action == &"gift_gold" else ResourceType.Type.WOOD
+			var before: float = diplomacy.get_relation(rival.profile.team)
+			answer = rival.receive_gift(type, HUD.GIFT_AMOUNT, _ledger)
+			if answer == "":
+				answer = "%s принимает подарок: отношения %+d" % [rival.profile.faction_name,
+					roundi(diplomacy.get_relation(rival.profile.team) - before)]
+		&"truce", &"alliance":
+			answer = rival.propose(action)
+		&"war":
+			rival.player_declares_war()
+		&"break":
+			rival.player_breaks_alliance()
+		&"accept", &"decline":
+			rival.answer_offer(action == &"accept")
+	if answer != "":
+		_hud.show_message(answer)
 
 
 ## Research finished: unit stats change, the player is told.

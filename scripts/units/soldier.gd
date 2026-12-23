@@ -112,8 +112,8 @@ func _process(delta: float) -> void:
 		if _swing <= 0.0 and not is_moving():
 			play(&"idle")
 
-	if target != null and (not is_instance_valid(target) or target.is_dead):
-		_on_target_lost()
+	if target != null and (not is_instance_valid(target) or target.is_dead or not is_enemy_of(target)):
+		_on_target_lost()   # dead, or a truce was signed
 	if target == null and order in [Order.IDLE, Order.ATTACK_MOVE, Order.HOLD]:
 		_scan -= delta
 		if _scan <= 0.0:

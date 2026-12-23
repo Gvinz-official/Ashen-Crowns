@@ -9,7 +9,8 @@ extends SceneTree
 ## camp:<data name> (e.g. camp:mountain_camp) — a scout squad reveals that
 ## creep camp, the camera looks at it and its first creature is selected;
 ## heroes | altar — an altar beside the hall, both heroes (levels 4 and 3,
-## abilities learned) and the knight or the altar selected (stage Э4).
+## abilities learned) and the knight or the altar selected (stage Э4);
+## diplomacy — two gifts sent and the diplomacy window open (7.3).
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -48,6 +49,14 @@ func _run() -> void:
 			selection.select_units(get_nodes_in_group(&"player_units"))
 		"hall":
 			selection.select(world.get_building_at(world.get_center_cell()))
+		"diplomacy":
+			var ledger: ResourceLedger = main.get_node("ResourceLedger")
+			ledger.add(ResourceType.Type.GOLD, 500)
+			var rival: AIController = main.rival
+			rival.receive_gift(ResourceType.Type.GOLD, 100, ledger)
+			rival._last_gift = -INF
+			rival.receive_gift(ResourceType.Type.WOOD, 100, ledger)
+			(main.get_node("HUD") as HUD).toggle_diplomacy()
 		"heroes", "altar":
 			var shown := await _spawn_heroes(main, world)
 			focus = world.world_to_cell(shown[0].global_position) - world.get_center_cell() + Vector2i(0, 2)

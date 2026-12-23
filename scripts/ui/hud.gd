@@ -41,6 +41,9 @@ signal revive_requested(building: Building, hero: Hero)
 signal cancel_revive_requested(building: Building)
 ## Double click on a hero portrait in the top-left corner.
 signal hero_focus_requested(hero: Hero)
+## A button of the diplomacy window: &"gift_gold", &"gift_wood", &"truce",
+## &"alliance", &"war", &"break", &"accept", &"decline" (milestone 7.3).
+signal diplomacy_requested(action: StringName)
 
 const ICON_DIR := "res://assets/ui/commands/%s.png"
 ## Unit orders: [id, icon, hotkey, title, description, slot].
@@ -61,6 +64,8 @@ const ABILITY_SLOTS: Array[int] = [8, 9, 10, 11]
 const HERO_ICON_SIZE := Vector2(44, 44)
 const MANA_COLOR := Color(0.35, 0.55, 1.0)
 const XP_COLOR := Color(0.75, 0.55, 0.95)
+## Resources per gift in the diplomacy window.
+const GIFT_AMOUNT := 100
 const GROUP_ICONS := 27
 const GROUP_ICON_SIZE := Vector2(38, 38)
 
@@ -130,6 +135,12 @@ var _xp_label: Label
 var _hero_bar: VBoxContainer
 var _hero_bar_buttons: Array[Button] = []
 var _hero_bar_heroes: Array[Hero] = []
+# Diplomacy.
+var _diplomacy: Diplomacy
+var _rival: AIController
+var _diplo_button: Button
+var _diplo_panel: PanelContainer
+var _diplo_widgets: Dictionary = {}   # name -> Control
 static var _icon_cache: Dictionary = {}
 
 @onready var _resource_bar: HBoxContainer = %ResourceBar
@@ -199,6 +210,14 @@ func _exit_tree() -> void:
 func _shortcut_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
+		return
+	if _diplo_button != null and key.physical_keycode == KEY_F3:
+		toggle_diplomacy()
+		get_viewport().set_input_as_handled()
+		return
+	if is_diplomacy_open() and key.physical_keycode == KEY_ESCAPE:
+		toggle_diplomacy()
+		get_viewport().set_input_as_handled()
 		return
 	var button := _card.find_hotkey(key.physical_keycode)
 	if button == null or not button.is_visible_in_tree():
@@ -902,7 +921,7 @@ func set_control_scheme(left_click_orders: bool) -> void:
 	_left_click_orders = left_click_orders
 	_hint_label.text = ("ЛКМ — выбрать / приказ  ·  ПКМ — снять выбор" if left_click_orders else
 		"ЛКМ — выбрать  ·  ПКМ — приказ") + \
-		"  ·  рамка — группа  ·  буквы на кнопках — горячие клавиши  ·  Ctrl+1–9 — отряды  ·  Пробел — пауза  ·  F2 — схема мыши"
+		"  ·  рамка — группа  ·  буквы на кнопках — горячие клавиши  ·  Ctrl+1–9 — отряды  ·  F3 — дипломатия  ·  Пробел — пауза  ·  F2 — схема мыши"
 
 
 func show_message(text: String) -> void:
@@ -947,6 +966,7 @@ func _process(delta: float) -> void:
 		_refresh_build_buttons()
 		_refresh_era()
 		_refresh_hero_bar()
+		_refresh_diplomacy()
 
 
 func _refresh_info() -> void:
@@ -1249,3 +1269,178 @@ func get_mana_text() -> String:
 
 func get_xp_text() -> String:
 	return _xp_label.text if _xp_row.visible else ""
+
+
+# --- Diplomacy (milestone 7.3) ------------------------------------------------------------
+
+## Adds the diplomacy button to the top bar and builds the window.
+func bind_diplomacy(diplomacy: Diplomacy, rival: AIController) -> void:
+	_diplomacy = diplomacy
+	_rival = rival
+	_diplo_button = Button.new()
+	_diplo_button.focus_mode = Control.FOCUS_NONE
+	_diplo_button.flat = true
+	_diplo_button.add_theme_font_size_override(&"font_size", 14)
+	_diplo_button.tooltip_text = "Дипломатия  [F3]\nОтношения с соседями: подарки, перемирие, союз, война"
+	_diplo_button.pressed.connect(toggle_diplomacy)
+	var bar := _resource_bar.get_parent()
+	bar.add_child(_diplo_button)
+	bar.move_child(_diplo_button, _era_label.get_index() + 1)
+	_build_diplomacy_panel()
+	diplomacy.stance_changed.connect(func(_t: int, _s: Diplomacy.Stance) -> void: _refresh_diplomacy())
+	diplomacy.offer_changed.connect(func(_t: int) -> void: _refresh_diplomacy())
+	_refresh_diplomacy()
+
+
+func _build_diplomacy_panel() -> void:
+	_diplo_panel = PanelContainer.new()
+	_diplo_panel.name = "DiplomacyPanel"
+	_diplo_panel.add_theme_stylebox_override(&"panel", UiStyle.console_box())
+	_diplo_panel.custom_minimum_size = Vector2(440, 0)
+	_diplo_panel.position = Vector2(get_viewport().get_visible_rect().size.x / 2.0 - 220.0, 40)
+	_diplo_panel.visible = false
+	add_child(_diplo_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override(&"separation", 6)
+	_diplo_panel.add_child(box)
+	var head := HBoxContainer.new()
+	box.add_child(head)
+	var title := _diplo_label("Дипломатия — %s" % _rival.profile.faction_name, 16, UiStyle.TEXT)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	var close := _diplo_action_button("Закрыть  [F3]", &"")
+	close.pressed.connect(toggle_diplomacy)
+	head.add_child(close)
+	_diplo_widgets[&"stance"] = _diplo_label("", 15, Color.WHITE)
+	box.add_child(_diplo_widgets[&"stance"])
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(410, 10)
+	bar.min_value = -100.0
+	bar.max_value = 100.0
+	bar.show_percentage = false
+	UiStyle.style_bar(bar, Color(0.8, 0.7, 0.4))
+	box.add_child(bar)
+	_diplo_widgets[&"bar"] = bar
+	_diplo_widgets[&"relation"] = _diplo_label("", 12, UiStyle.TEXT)
+	box.add_child(_diplo_widgets[&"relation"])
+	var hint := _diplo_label("", 12, Color(0.8, 0.75, 0.6))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size.x = 410
+	_diplo_widgets[&"hint"] = hint
+	box.add_child(hint)
+	_diplo_widgets[&"log"] = _diplo_label("", 11, Color(0.7, 0.66, 0.56))
+	box.add_child(_diplo_widgets[&"log"])
+	var offer := HBoxContainer.new()
+	offer.add_child(_diplo_label("", 13, Color(1.0, 0.85, 0.45)))
+	for action: StringName in [&"accept", &"decline"]:
+		var b := _diplo_action_button("Принять" if action == &"accept" else "Отклонить", action)
+		offer.add_child(b)
+		_diplo_widgets[action] = b
+	box.add_child(offer)
+	_diplo_widgets[&"offer"] = offer
+	var row := HBoxContainer.new()
+	for action: StringName in [&"gift_gold", &"gift_wood"]:
+		var b := _diplo_action_button("Подарить %d %s" % [GIFT_AMOUNT, "золота" if action == &"gift_gold" else "дерева"], action)
+		row.add_child(b)
+		_diplo_widgets[action] = b
+	box.add_child(row)
+	var treaty := HBoxContainer.new()
+	var names := {&"truce": "Предложить перемирие", &"alliance": "Предложить союз", &"break": "Разорвать союз", &"war": "Объявить войну"}
+	for action: StringName in [&"truce", &"alliance", &"break", &"war"]:
+		var b := _diplo_action_button(names[action], action)
+		treaty.add_child(b)
+		_diplo_widgets[action] = b
+	box.add_child(treaty)
+
+
+func _diplo_label(text: String, size: int, color: Color) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override(&"font_size", size)
+	l.add_theme_color_override(&"font_color", color)
+	return l
+
+
+func _diplo_action_button(text: String, action: StringName) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override(&"font_size", 12)
+	UiStyle.style_button(b)
+	if action != &"":
+		b.pressed.connect(func() -> void:
+			diplomacy_requested.emit(action)
+			_refresh_diplomacy())
+	return b
+
+
+func toggle_diplomacy() -> void:
+	if _diplo_panel == null:
+		return
+	_diplo_panel.visible = not _diplo_panel.visible
+	_refresh_diplomacy()
+
+
+func is_diplomacy_open() -> bool:
+	return _diplo_panel != null and _diplo_panel.visible
+
+
+func get_diplomacy_button() -> Button:
+	return _diplo_button
+
+
+## The window's button for `action` (tests).
+func get_diplomacy_action(action: StringName) -> Button:
+	return _diplo_widgets.get(action)
+
+
+func get_diplomacy_text() -> String:
+	if _diplo_panel == null:
+		return ""
+	return "%s | %s | %s" % [(_diplo_widgets[&"stance"] as Label).text, (_diplo_widgets[&"relation"] as Label).text,
+		(_diplo_widgets[&"hint"] as Label).text]
+
+
+func _refresh_diplomacy() -> void:
+	if _diplomacy == null or not is_instance_valid(_rival):
+		return
+	var team := _rival.profile.team
+	var stance := _diplomacy.get_stance(Unit.PLAYER_TEAM, team)
+	var value := _diplomacy.get_relation(team)
+	var color: Color = Diplomacy.STANCE_COLORS[stance]
+	_diplo_button.text = "%s: %s" % [_rival.profile.faction_name, Diplomacy.STANCE_NAMES[stance]]
+	_diplo_button.add_theme_color_override(&"font_color", color)
+	_diplo_button.add_theme_color_override(&"font_hover_color", color.lightened(0.3))
+	if not is_diplomacy_open():
+		return
+	var p := _rival.profile
+	var stance_label := _diplo_widgets[&"stance"] as Label
+	stance_label.text = "Состояние: %s" % Diplomacy.STANCE_NAMES[stance]
+	stance_label.add_theme_color_override(&"font_color", color)
+	var bar := _diplo_widgets[&"bar"] as ProgressBar
+	bar.value = value
+	(bar.get_theme_stylebox(&"fill") as StyleBoxFlat).bg_color = Color(0.9, 0.35, 0.3).lerp(Color(0.45, 0.8, 0.4), (value + 100.0) / 200.0)
+	(_diplo_widgets[&"relation"] as Label).text = "Отношения: %+d (%s)  ·  ваша армия %d, их %d" % [roundi(value),
+		Diplomacy.mood(value), roundi(_rival.army_strength(Unit.PLAYER_TEAM)), roundi(_rival.army_strength(team))]
+	var hint := ""
+	match stance:
+		Diplomacy.Stance.WAR:
+			hint = "Они нападают волнами. Перемирие примут при отношениях от %d. Отношения поднимают подарки и помощь против монстров у их города; разбитая волна тоже склоняет их к миру." % roundi(p.truce_relation)
+		Diplomacy.Stance.TRUCE:
+			hint = "Мир: каждую минуту отношения растут. Ниже %d — война. Союз — от %d и после %d с перемирия (прошло %d с)." % [
+				roundi(p.war_relation), roundi(p.alliance_relation), roundi(p.alliance_min_truce), roundi(_diplomacy.time_in_stance(team))]
+		Diplomacy.Stance.ALLIANCE:
+			hint = "Союз: общий обзор, они защищают ваш город. Ниже %d союз распадётся." % roundi(p.break_alliance_relation)
+	(_diplo_widgets[&"hint"] as Label).text = hint
+	var lines: PackedStringArray = []
+	for entry: Array in _diplomacy.get_log(team):
+		lines.append("%+d  %s" % [roundi(entry[1]), entry[0]])
+	(_diplo_widgets[&"log"] as Label).text = "\n".join(lines) if not lines.is_empty() else "Пока ничего не произошло"
+	var offer := _diplomacy.get_offer(team)
+	var offer_row := _diplo_widgets[&"offer"] as HBoxContainer
+	offer_row.visible = offer != &""
+	(offer_row.get_child(0) as Label).text = "Они предлагают перемирие" if offer == &"truce" else "Они предлагают союз"
+	(_diplo_widgets[&"truce"] as Button).visible = stance == Diplomacy.Stance.WAR
+	(_diplo_widgets[&"alliance"] as Button).visible = stance == Diplomacy.Stance.TRUCE
+	(_diplo_widgets[&"break"] as Button).visible = stance == Diplomacy.Stance.ALLIANCE
+	(_diplo_widgets[&"war"] as Button).visible = stance != Diplomacy.Stance.WAR

@@ -64,6 +64,47 @@ extends Resource
 ## there would look like an attack.
 @export var creep_keep_away: int = 18
 
+@export_group("Diplomacy")
+## Stance with the player at the start (Diplomacy.Stance: 0 war, 1 truce, 2 alliance).
+@export var start_stance: int = 0
+## The faction's view of the player, -100..+100.
+@export var start_relation: float = -25.0
+## In a truce: a warning below warn_relation, war below war_relation.
+@export var warn_relation: float = -20.0
+@export var war_relation: float = -30.0
+## A truce is accepted from this relation (or offered by the faction
+## itself after a broken wave, see truce_offer_relation).
+@export var truce_relation: float = -10.0
+## Alliance: needs this relation and a truce of at least alliance_min_truce s.
+@export var alliance_relation: float = 60.0
+@export var alliance_min_truce: float = 180.0
+## Below this the faction leaves the alliance (back to a truce).
+@export var break_alliance_relation: float = 30.0
+## Relation per minute of truce or alliance.
+@export var peace_per_minute: float = 1.0
+## Ambition: with an army greed_ratio times the player's and the relation
+## below greed_relation, it drops greed_per_minute.
+@export var greed_ratio: float = 1.5
+@export var greed_relation: float = 20.0
+@export var greed_per_minute: float = 2.0
+## Gifts: relation per 10 resources, at most gift_max per gift, one gift
+## every gift_cooldown seconds.
+@export var gift_per_ten: float = 1.0
+@export var gift_max: float = 15.0
+@export var gift_cooldown: float = 30.0
+@export var kill_penalty: float = 2.0
+@export var hero_kill_penalty: float = 10.0
+## Creeps the player kills near the faction's town.
+@export var help_bonus: float = 2.0
+## The player breaks a truce (war) or an alliance.
+@export var betrayal_penalty: float = 30.0
+## After war is declared, no attack for this many seconds.
+@export var war_grace: float = 90.0
+## A refused proposal cannot be repeated for this long.
+@export var proposal_cooldown: float = 60.0
+## After its attack wave is broken the faction offers a truce from this relation.
+@export var truce_offer_relation: float = -20.0
+
 @export_group("Thinking")
 ## Seconds between decisions (the AI never thinks every frame).
 @export var tick_interval: float = 1.0

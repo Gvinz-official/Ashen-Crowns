@@ -17,6 +17,10 @@ extends Node
 ##                badly hurt, march with the attack wave
 ##   creeping     in peace the first hero leads a small party against the
 ##                nearest easy creep camp for experience and gold
+##   diplomacy    (7.3) attacks only at war; accepts or refuses the player's
+##                truce and alliance, takes gifts, grows tired of a weak
+##                neighbour, warns and declares war, offers a truce after
+##                a broken wave; allies defend each other's towns
 
 signal notified(text: String)
 
@@ -51,6 +55,10 @@ var creep_party: Array[Soldier] = []
 var camps_cleared: int = 0
 ## Heroes walking home to heal.
 var _resting: Array = []
+var _last_gift: float = -INF
+var _refused: Dictionary = {}     # proposal kind -> elapsed when refused
+var _warned: bool = false
+var _offer_truce: bool = false
 
 var _world: WorldMap
 var _target: Building           # the player's Town Hall
@@ -115,6 +123,7 @@ func think() -> void:
 	_manage_attack()
 	_manage_heroes()
 	_manage_creeping()
+	_manage_diplomacy()
 
 
 # --- Queries ---------------------------------------------------------------------
@@ -281,8 +290,12 @@ func get_threats() -> Array[Unit]:
 	var reach := profile.defense_radius * 32.0
 	for node in get_tree().get_nodes_in_group(&"units"):
 		var u := node as Unit
-		if u.team != profile.team and not u.is_dead and u.global_position.distance_to(hall.global_position) <= reach:
+		if u.is_dead or not _world.are_enemies(profile.team, u.team):
+			continue
+		if u.global_position.distance_to(hall.global_position) <= reach:
 			threats.append(u)
+		elif _ally_hall() != null and u.global_position.distance_to(_ally_hall().global_position) <= reach:
+			threats.append(u)   # allies defend each other's towns
 	return threats
 
 
@@ -324,7 +337,8 @@ func _manage_attack() -> void:
 	if state == State.ATTACKING:
 		_update_wave()
 		return
-	if state in [State.DEFENDING, State.CREEPING] or elapsed < next_attack_time or not is_instance_valid(_target):
+	if state in [State.DEFENDING, State.CREEPING] or elapsed < next_attack_time or not is_instance_valid(_target) \
+			or get_stance() != Diplomacy.Stance.WAR:
 		return
 	var ready := get_army().filter(func(s: Soldier) -> bool: return s.order == Soldier.Order.IDLE)
 	if ready.size() < profile.attack_army_size:
@@ -344,6 +358,9 @@ func _manage_attack() -> void:
 
 
 func _update_wave() -> void:
+	if get_stance() != Diplomacy.Stance.WAR:
+		_retreat("")   # peace was made: the wave goes home
+		return
 	if wave.size() <= floori(profile.attack_army_size * profile.retreat_ratio):
 		_retreat("%s отступает" % profile.faction_name)
 		return
@@ -365,6 +382,7 @@ func _retreat(message: String) -> void:
 	state = State.PEACE
 	if message != "":
 		notified.emit(message)
+		_offer_truce = true   # a broken wave makes the faction think of peace
 
 
 # --- Heroes (stage Э4) ----------------------------------------------------------------
@@ -447,7 +465,7 @@ func _try_cast(h: Hero) -> bool:
 			continue
 		if h.is_enemy_of(u):
 			enemies.append(u)
-		elif u.team == h.team:
+		elif _world.are_allies(h.team, u.team):
 			allies.append(u)
 	for a in h.get_abilities():
 		if h.get_cast_error(a) != "":
@@ -579,6 +597,161 @@ func _end_creeping() -> void:
 	creep_party.clear()
 	creep_camp = null
 	state = State.PEACE
+
+
+# --- Diplomacy (milestone 7.3) ---------------------------------------------------------
+
+func _diplomacy() -> Diplomacy:
+	return _world.diplomacy
+
+
+func get_stance() -> Diplomacy.Stance:
+	return _diplomacy().get_stance(Unit.PLAYER_TEAM, profile.team) if _diplomacy() else Diplomacy.Stance.WAR
+
+
+func get_relation() -> float:
+	return _diplomacy().get_relation(profile.team) if _diplomacy() else 0.0
+
+
+func _ally_hall() -> Building:
+	if is_instance_valid(_target) and _world.are_allies(profile.team, _target.team) and _target.team != profile.team:
+		return _target
+	return null
+
+
+## Military weight of a team: food of its soldiers, heroes 5 + level.
+func army_strength(team: int) -> float:
+	var total := 0.0
+	for node in get_tree().get_nodes_in_group(Unit.team_group(team)):
+		if node is Hero:
+			total += 5 + (node as Hero).level
+		elif node is Soldier:
+			total += (node as Soldier).data.food_cost
+	return total
+
+
+func _manage_diplomacy() -> void:
+	var d := _diplomacy()
+	if d == null:
+		return
+	var minutes := profile.tick_interval / 60.0
+	var stance := get_stance()
+	if stance != Diplomacy.Stance.WAR:
+		d.change_relation(profile.team, profile.peace_per_minute * minutes, "Долгий мир")
+	if stance != Diplomacy.Stance.ALLIANCE and get_relation() < profile.greed_relation \
+			and army_strength(profile.team) >= profile.greed_ratio * maxf(army_strength(Unit.PLAYER_TEAM), 1.0):
+		d.change_relation(profile.team, -profile.greed_per_minute * minutes, "Их армия сильнее вашей")
+	match stance:
+		Diplomacy.Stance.TRUCE:
+			if get_relation() <= profile.war_relation:
+				_declare_war()
+			elif get_relation() <= profile.warn_relation and not _warned:
+				_warned = true
+				notified.emit("%s недоволен вами: отношения %d. Ниже %d — война" % [profile.faction_name,
+					roundi(get_relation()), roundi(profile.war_relation)])
+			elif get_relation() > profile.warn_relation + 5.0:
+				_warned = false
+		Diplomacy.Stance.ALLIANCE:
+			if get_relation() < profile.break_alliance_relation:
+				d.set_stance(profile.team, Diplomacy.Stance.TRUCE, "%s разрывает союз, но сохраняет перемирие" % profile.faction_name)
+		Diplomacy.Stance.WAR:
+			if _offer_truce and get_relation() >= profile.truce_offer_relation and d.get_offer(profile.team) == &"":
+				d.make_offer(profile.team, &"truce", "%s предлагает перемирие — ответьте в окне дипломатии" % profile.faction_name)
+			_offer_truce = false
+
+
+func _declare_war() -> void:
+	_warned = false
+	next_attack_time = maxf(next_attack_time, elapsed + profile.war_grace)
+	_diplomacy().set_stance(profile.team, Diplomacy.Stance.WAR, "%s объявляет вам войну! Первая атака — не раньше чем через %d с"
+		% [profile.faction_name, roundi(profile.war_grace)])
+
+
+func _sign_truce(message: String) -> void:
+	_diplomacy().set_stance(profile.team, Diplomacy.Stance.TRUCE, message)
+	if state == State.ATTACKING:
+		_retreat("")
+	elif state == State.DEFENDING:
+		state = State.PEACE
+
+
+## The player sends `amount` of `type` from `from`. Returns "" or why not.
+func receive_gift(type: ResourceType.Type, amount: int, from: ResourceLedger) -> String:
+	if elapsed - _last_gift < profile.gift_cooldown:
+		return "Следующий подарок — через %d с" % ceili(profile.gift_cooldown - (elapsed - _last_gift))
+	var cost: Dictionary[ResourceType.Type, int] = {}
+	cost[type] = amount
+	if not from.try_spend(cost):
+		return "Не хватает: %s" % from.describe_shortfall(cost)
+	ledger.add(type, amount)
+	_last_gift = elapsed
+	_diplomacy().change_relation(profile.team, minf(amount / 10.0 * profile.gift_per_ten, profile.gift_max), "Ваши подарки")
+	return ""
+
+
+## The player proposes &"truce" or &"alliance". Returns "" when accepted,
+## otherwise the faction's answer.
+func propose(kind: StringName) -> String:
+	var stance := get_stance()
+	if elapsed - float(_refused.get(kind, -INF)) < profile.proposal_cooldown:
+		return "%s просит не торопить их: ещё %d с" % [profile.faction_name,
+			ceili(profile.proposal_cooldown - (elapsed - float(_refused[kind])))]
+	match kind:
+		&"truce":
+			if stance != Diplomacy.Stance.WAR:
+				return "Вы не воюете с ними"
+			if get_relation() >= profile.truce_relation:
+				_sign_truce("%s принимает перемирие" % profile.faction_name)
+				return ""
+			_refused[kind] = elapsed
+			return "%s отказывает: перемирие — при отношениях от %d (сейчас %d)" % [profile.faction_name,
+				roundi(profile.truce_relation), roundi(get_relation())]
+		&"alliance":
+			if stance != Diplomacy.Stance.TRUCE:
+				return "Союз заключают только из перемирия"
+			if get_relation() < profile.alliance_relation:
+				_refused[kind] = elapsed
+				return "%s отказывает: союз — при отношениях от %d (сейчас %d)" % [profile.faction_name,
+					roundi(profile.alliance_relation), roundi(get_relation())]
+			if _diplomacy().time_in_stance(profile.team) < profile.alliance_min_truce:
+				_refused[kind] = elapsed
+				return "%s отказывает: перемирию нужно продержаться ещё %d с" % [profile.faction_name,
+					ceili(profile.alliance_min_truce - _diplomacy().time_in_stance(profile.team))]
+			_diplomacy().set_stance(profile.team, Diplomacy.Stance.ALLIANCE, "Союз с %s заключён: общий обзор и защита городов"
+				% profile.faction_name)
+			return ""
+	return "Неизвестное предложение"
+
+
+## The player breaks the treaty: from a truce or an alliance to war.
+func player_declares_war() -> void:
+	var stance := get_stance()
+	if stance == Diplomacy.Stance.WAR:
+		return
+	_diplomacy().change_relation(profile.team, -profile.betrayal_penalty * (1.5 if stance == Diplomacy.Stance.ALLIANCE else 1.0),
+		"Вы нарушили договор")
+	next_attack_time = maxf(next_attack_time, elapsed + profile.war_grace)
+	_diplomacy().set_stance(profile.team, Diplomacy.Stance.WAR, "Вы объявили войну: %s" % profile.faction_name)
+
+
+## The player leaves the alliance (a truce remains).
+func player_breaks_alliance() -> void:
+	if get_stance() != Diplomacy.Stance.ALLIANCE:
+		return
+	_diplomacy().change_relation(profile.team, -profile.betrayal_penalty * 0.5, "Вы разорвали союз")
+	_diplomacy().set_stance(profile.team, Diplomacy.Stance.TRUCE, "Союз с %s разорван, перемирие остаётся" % profile.faction_name)
+
+
+## The player answers the faction's offer.
+func answer_offer(accept: bool) -> void:
+	var kind := _diplomacy().get_offer(profile.team)
+	if kind == &"":
+		return
+	_diplomacy().clear_offer(profile.team)
+	if accept and kind == &"truce" and get_stance() == Diplomacy.Stance.WAR:
+		_sign_truce("Перемирие с %s заключено" % profile.faction_name)
+	elif not accept:
+		_diplomacy().change_relation(profile.team, -3.0, "Вы отвергли их предложение")
 
 
 static func _data_of(scene: PackedScene) -> BuildingData:

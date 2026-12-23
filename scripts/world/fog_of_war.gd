@@ -89,11 +89,12 @@ func update_now() -> void:
 	var now := {}
 	# One stamp per (cell, radius): a crowd in one cell costs one source.
 	var sources := {}
-	for node in get_tree().get_nodes_in_group(&"player_units"):
+	for node in get_tree().get_nodes_in_group(&"units"):
 		var unit := node as Unit
-		sources[Vector3i(unit.get_cell().x, unit.get_cell().y, int(unit.data.sight_range))] = true
+		if _world.shares_vision(unit.team):   # own units and allies (shared vision)
+			sources[Vector3i(unit.get_cell().x, unit.get_cell().y, int(unit.data.sight_range))] = true
 	for b in _world.get_buildings():
-		if b.team == Unit.PLAYER_TEAM:
+		if _world.shares_vision(b.team):
 			sources[Vector3i(b.center_cell.x, b.center_cell.y, int(BUILDING_SIGHT))] = true
 	for src: Vector3i in sources:
 		_stamp(now, Vector2i(src.x, src.y), src.z)
@@ -118,10 +119,11 @@ func update_now() -> void:
 	for node in get_tree().get_nodes_in_group(&"units"):
 		var unit := node as Unit
 		if unit.team != Unit.PLAYER_TEAM:
-			unit.visible = not unit.hidden_inside and is_visible_cell(_world.world_to_cell(unit.global_position))
+			unit.visible = not unit.hidden_inside and (_world.shares_vision(unit.team)
+				or is_visible_cell(_world.world_to_cell(unit.global_position)))
 	for b in _world.get_buildings():
 		if b.team != Unit.PLAYER_TEAM:
-			b.visible = is_explored(b.center_cell)
+			b.visible = _world.shares_vision(b.team) or is_explored(b.center_cell)
 	visibility_updated.emit()
 
 

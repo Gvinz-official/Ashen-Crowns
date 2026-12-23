@@ -422,6 +422,7 @@ func revive(cell: Vector2i) -> void:
 	modulate.a = 1.0
 	show()
 	set_selected(false)
+	refresh_ring()
 	play(&"idle")
 	SpellFx.pillar(world.get_fx_layer(), global_position, Color(1.0, 0.95, 0.7), 1.0)
 	health_changed.emit(self, health, get_max_health())

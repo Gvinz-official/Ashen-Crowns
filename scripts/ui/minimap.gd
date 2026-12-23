@@ -102,7 +102,7 @@ func _draw() -> void:
 			continue   # enemy building not explored yet
 		var p := cell_to_minimap(_world.world_to_cell_f(b.global_position) + Vector2(0.5, 0.5))
 		draw_rect(Rect2(p - Vector2(2, 1), Vector2(4, 3)),
-			OWN_BUILDING if b.team == Unit.PLAYER_TEAM else ENEMY_BUILDING)
+			OWN_BUILDING if b.team == Unit.PLAYER_TEAM else _faction_color(b.team, ENEMY_BUILDING))
 	for poi in _world.get_pois():
 		if poi.is_discovered:
 			var p := cell_to_minimap(Vector2(poi.cell) + Vector2(0.5, 0.5))
@@ -118,8 +118,15 @@ func _draw() -> void:
 			continue
 		var p := cell_to_minimap(_world.world_to_cell_f(unit.global_position) + Vector2(0.5, 0.5))
 		draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)),
-			OWN_UNIT if unit.team == Unit.PLAYER_TEAM else ENEMY_UNIT)
+			OWN_UNIT if unit.team == Unit.PLAYER_TEAM else _faction_color(unit.team, ENEMY_UNIT))
 	_draw_camera_frame()
+
+
+## Other factions by stance: hostile `enemy`, truce gold, allies blue.
+func _faction_color(team: int, enemy: Color) -> Color:
+	if _world.are_enemies(Unit.PLAYER_TEAM, team):
+		return enemy
+	return Color(0.45, 0.75, 1.0) if _world.shares_vision(team) else Color(0.95, 0.82, 0.4)
 
 
 ## Camps shown on the minimap: standing and on explored ground.

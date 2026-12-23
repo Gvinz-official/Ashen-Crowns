@@ -376,8 +376,8 @@ func _left_click(world_pos: Vector2, shift: bool, double: bool) -> void:
 	var unit := _world.pick_unit(world_pos)
 	if unit != null and unit.team != Unit.PLAYER_TEAM:
 		# Enemy: with LMB orders and soldiers selected it is an attack,
-		# otherwise just inspect it.
-		if left_click_orders and not get_own_soldiers().is_empty():
+		# otherwise just inspect it (units of a faction in a truce too).
+		if left_click_orders and not get_own_soldiers().is_empty() and _world.are_enemies(Unit.PLAYER_TEAM, unit.team):
 			issue_order(world_pos, false)
 		else:
 			select(unit)
@@ -476,7 +476,7 @@ func _issue_cast(world_pos: Vector2) -> void:
 func _issue_attack_move(world_pos: Vector2) -> void:
 	disarm_target()
 	var enemy := _world.pick_unit(world_pos)
-	if enemy != null and enemy.team == Unit.PLAYER_TEAM:
+	if enemy != null and not _world.are_enemies(Unit.PLAYER_TEAM, enemy.team):
 		enemy = null
 	var soldiers := get_own_soldiers()
 	for s in soldiers:
@@ -532,7 +532,7 @@ func issue_order(world_pos: Vector2, building_click_selects: bool = false) -> bo
 			soldiers.append(u)
 
 	var enemy := _world.pick_unit(world_pos)
-	if enemy != null and enemy.team != Unit.PLAYER_TEAM and not soldiers.is_empty():
+	if enemy != null and _world.are_enemies(Unit.PLAYER_TEAM, enemy.team) and not soldiers.is_empty():
 		for s in soldiers:
 			s.command_attack(enemy)
 		_move_others(units, soldiers, enemy.global_position)
