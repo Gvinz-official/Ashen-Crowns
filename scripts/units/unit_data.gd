@@ -34,5 +34,7 @@ extends Resource
 @export var sight_range: float = 140.0
 ## Flat reduction of each incoming hit (a hit always deals at least 1).
 @export var armor: int = 0
+## Gold for the team whose unit lands the killing blow (neutral creeps).
+@export var bounty: int = 0
 ## Short role for the HUD, e.g. "Пехота".
 @export var role: String = ""

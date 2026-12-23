@@ -8,10 +8,20 @@ const CATALOG := preload("res://data/buildings/catalog.tres")
 const TECH_TREE := preload("res://data/progression/tech_tree.tres")
 const WORKER_SCENE := preload("res://scenes/units/worker.tscn")
 const SWORDSMAN_SCENE := preload("res://scenes/units/swordsman.tscn")
-const BANDIT_SCENE := preload("res://scenes/units/bandit.tscn")
-## Test enemy: a bandit camp in the forest (offset from the map centre).
+## Bandit camp in the forest near the start (offset from the map centre).
+const BANDIT_CAMP := preload("res://data/creeps/bandit_camp.tres")
 const BANDIT_CAMP_OFFSET := Vector2i(-13, -12)
-const BANDIT_COUNT := 4
+## Creep camps that guard the expansion gold mines, by region (stage Э3).
+const MINE_CAMPS := {
+	Regions.Region.WESTERN_COAST: preload("res://data/creeps/coast_camp.tres"),
+	Regions.Region.GOLDEN_PLAINS: preload("res://data/creeps/plains_camp.tres"),
+	Regions.Region.ASHEN_LANDS: preload("res://data/creeps/ashen_camp.tres"),
+	Regions.Region.IRON_MOUNTAINS: preload("res://data/creeps/mountain_camp.tres"),
+}
+## A camp stands this many cells from its mine, towards the player's base.
+const CAMP_DISTANCE := 4
+## Mines this close to a Town Hall are home ground (no camp next to a base).
+const HOME_MINE_RADIUS := 12
 const RIVAL_PROFILE := preload("res://data/ai/stone_alliance.tres")
 ## The rival settlement: this far from the centre towards its region anchor.
 const RIVAL_DISTANCE := 0.55
@@ -85,9 +95,13 @@ func _ready() -> void:
 	_selection.target_mode_changed.connect(_hud.set_target_mode)
 	_hud.select_requested.connect(func(nodes: Array[Node2D]) -> void: _selection.select_units(nodes))
 	_hud.command_requested.connect(_on_hud_command)
+	_world.register_ledger(Unit.PLAYER_TEAM, _ledger)
+	_world.camp_cleared.connect(_on_camp_cleared)
 	_spawn_bandit_camp()
 	if spawn_rival:
 		_spawn_rival()
+	if spawn_creeps:
+		_spawn_mine_camps()
 
 	_hud.bind_world(_world, _camera)
 	_hud.minimap.camera_requested.connect(func(pos: Vector2) -> void:
@@ -134,6 +148,8 @@ var rival: AIController
 var progression: Progression
 ## false: no rival faction (tests of other systems run without it).
 @export var spawn_rival: bool = true
+## false: no creep camps at the expansion mines (older test suites).
+@export var spawn_creeps: bool = true
 
 
 ## The Stone Alliance settles in the Iron Mountains, on a spot the player
@@ -165,8 +181,36 @@ func _spawn_bandit_camp() -> void:
 		push_warning("No reachable spot for the bandit camp")
 		return
 	_world.clear_props_around(camp, 2)
-	for cell in _world.nav.walkable_cells_around(camp, BANDIT_COUNT):
-		_world.spawn_unit(BANDIT_SCENE, cell)
+	_world.add_camp(BANDIT_CAMP, camp)
+
+
+## A creep camp in front of every expansion gold mine, on a cell the player
+## can reach, between the mine and the player's base.
+func _spawn_mine_camps() -> void:
+	var start := _world.get_cells_around(_town_hall, _world.get_center_cell())[0]
+	for mine in _world.get_gold_mines():
+		# Home mines stay free: the player's next to the hall, the rival's own.
+		if Vector2(_town_hall.center_cell - mine.center_cell).length() < HOME_MINE_RADIUS \
+				or (rival != null and (mine == rival.home_mine
+					or Vector2(rival.hall.center_cell - mine.center_cell).length() < HOME_MINE_RADIUS)):
+			continue
+		var data: CampData = MINE_CAMPS.get(_world.map_data.get_region(mine.center_cell))
+		if data == null:
+			continue
+		var towards := Vector2(_world.get_center_cell() - mine.center_cell).normalized()
+		var wanted := mine.center_cell + Vector2i((towards * CAMP_DISTANCE).round())
+		var cell := _world.nav.nearest_reachable(start, wanted, 6)
+		if cell == Vector2i(-1, -1):
+			push_warning("No reachable spot for the camp at %s" % mine.center_cell)
+			continue
+		_world.clear_props_around(cell, 1)
+		_world.add_camp(data, cell, mine)
+
+
+func _on_camp_cleared(camp: CreepCamp, by_team: int) -> void:
+	if by_team == Unit.PLAYER_TEAM:
+		_hud.show_message("%s зачищен: +%d золота%s" % [camp.data.display_name, camp.data.get_bounty(),
+			", шахта свободна" if camp.mine else ""])
 
 
 ## Research finished: unit stats change, the player is told.

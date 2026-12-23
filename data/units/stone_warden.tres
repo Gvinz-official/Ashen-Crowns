@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UnitData" format=3]
+
+[ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Каменный страж"
+food_cost = 0
+move_speed = 34.0
+max_health = 440
+attack_damage = 22
+attack_range = 40.0
+attack_cooldown = 1.9
+sight_range = 150.0
+armor = 4
+bounty = 50
+role = "Древний страж"

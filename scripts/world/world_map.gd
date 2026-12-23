@@ -12,6 +12,9 @@ signal building_placed(building: Building)
 signal building_completed(building: Building)
 ## Emitted when a construction site is cancelled and removed.
 signal building_removed(building: Building)
+## A creature's bounty went to `team` (stage Э3).
+signal bounty_awarded(team: int, amount: int, world_pos: Vector2)
+signal camp_cleared(camp: CreepCamp, by_team: int)
 
 ## Prop id -> scene. Scenes hold the sprite, its ground pivot and flags.
 const PROP_SCENES := {
@@ -42,6 +45,8 @@ var _resources_by_cell: Dictionary = {}  # Vector2i -> ResourceNode (not deplete
 var _buildings: Array[Building] = []
 var _pois: Array[PointOfInterest] = []
 var _gold_mines: Array[GoldMine] = []
+var _camps: Array[CreepCamp] = []
+var _ledgers: Dictionary = {}          # team -> ResourceLedger
 var _mine_cells: Dictionary = {}         # Vector2i -> GoldMine
 ## Single source of truth for which building stands on each cell.
 var _occupancy: Dictionary = {}          # Vector2i -> Building
@@ -377,6 +382,49 @@ func get_upkeep_factor(team: int) -> float:
 # --- Progression (eras and technologies per team) ------------------------------
 
 var _progressions: Dictionary = {}   # team -> Progression
+
+
+## Each faction registers its storage so bounties reach the right team.
+func register_ledger(team: int, ledger: ResourceLedger) -> void:
+	_ledgers[team] = ledger
+
+
+func get_ledger(team: int) -> ResourceLedger:
+	return _ledgers.get(team)
+
+
+## Gold for killing a creature: into the killer's storage, and a rising
+## "+N" over the spot if the player can see it.
+func award_bounty(team: int, amount: int, world_pos: Vector2) -> void:
+	var ledger := get_ledger(team)
+	if ledger == null or amount <= 0:
+		return
+	ledger.add(ResourceType.Type.GOLD, amount)
+	bounty_awarded.emit(team, amount, world_pos)
+	if team == Unit.PLAYER_TEAM or (fog and fog.is_visible_cell(world_to_cell(world_pos))):
+		FloatingText.spawn(_objects, world_pos, "+%d" % amount, Color(1.0, 0.86, 0.35))
+
+
+## Creates a creep camp at `cell` (optionally guarding `mine`).
+func add_camp(data: CampData, cell: Vector2i, mine: GoldMine = null) -> CreepCamp:
+	var camp := CreepCamp.new()
+	add_child(camp)
+	camp.setup(self, data, cell, mine)
+	camp.cleared.connect(func(c: CreepCamp, by_team: int) -> void: camp_cleared.emit(c, by_team))
+	_camps.append(camp)
+	return camp
+
+
+func get_camps() -> Array[CreepCamp]:
+	return _camps
+
+
+## The camp guarding `mine`, if it still stands.
+func get_camp_of(mine: GoldMine) -> CreepCamp:
+	for c in _camps:
+		if c.mine == mine and not c.is_cleared:
+			return c
+	return null
 
 
 func register_progression(progression: Progression) -> void:

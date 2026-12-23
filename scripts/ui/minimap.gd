@@ -2,7 +2,8 @@ class_name Minimap
 extends Control
 ## Strategic minimap (GDD section 11): terrain shaped like the isometric
 ## map, fog of war (unknown black, explored dimmed), player buildings and
-## units, visible enemies, discovered points of interest, camera frame.
+## units, visible enemies, discovered points of interest, explored creep
+## camps (coloured by difficulty), camera frame.
 ##
 ## Terrain pixels are redrawn only for chunks the fog reports as changed;
 ## dynamic markers are drawn every frame on top. LMB (or drag) moves the
@@ -106,6 +107,11 @@ func _draw() -> void:
 		if poi.is_discovered:
 			var p := cell_to_minimap(Vector2(poi.cell) + Vector2(0.5, 0.5))
 			draw_texture(POI_TEXTURE, p - Vector2(4, 4))
+	# Creep camps: a dot coloured by difficulty once the spot is explored.
+	for camp in get_camp_markers():
+		var p := cell_to_minimap(Vector2(camp.cell) + Vector2(0.5, 0.5))
+		draw_circle(p, 3.5, Color(0.05, 0.03, 0.02))
+		draw_circle(p, 2.5, camp.data.get_color())
 	for node in get_tree().get_nodes_in_group(&"units"):
 		var unit := node as Unit
 		if unit.team != Unit.PLAYER_TEAM and not unit.visible:
@@ -114,6 +120,15 @@ func _draw() -> void:
 		draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)),
 			OWN_UNIT if unit.team == Unit.PLAYER_TEAM else ENEMY_UNIT)
 	_draw_camera_frame()
+
+
+## Camps shown on the minimap: standing and on explored ground.
+func get_camp_markers() -> Array[CreepCamp]:
+	var shown: Array[CreepCamp] = []
+	for camp in _world.get_camps():
+		if not camp.is_cleared and _world.fog.is_explored(camp.cell):
+			shown.append(camp)
+	return shown
 
 
 func _draw_camera_frame() -> void:

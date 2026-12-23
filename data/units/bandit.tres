@@ -12,5 +12,6 @@ attack_range = 38.0
 attack_cooldown = 1.5
 sight_range = 150.0
 armor = 1
+bounty = 12
 role = "Враг"
 food_cost = 0

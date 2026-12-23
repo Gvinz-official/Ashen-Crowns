@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UnitData" format=3]
+
+[ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Пепельный волк"
+food_cost = 0
+move_speed = 62.0
+max_health = 90
+attack_damage = 9
+attack_range = 34.0
+attack_cooldown = 1.1
+sight_range = 140.0
+armor = 0
+bounty = 10
+role = "Дикий зверь"

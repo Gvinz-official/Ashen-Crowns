@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="CampData" format=3]
+
+[ext_resource type="Script" path="res://scripts/world/camp_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/units/ash_wolf.tscn" id="2_ash_wolf"]
+[ext_resource type="PackedScene" path="res://scenes/units/tusked_boar.tscn" id="3_tusked_boar"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Кабанья лёжка"
+units = Array[PackedScene]([ExtResource("3_tusked_boar"), ExtResource("3_tusked_boar"), ExtResource("2_ash_wolf")])
+difficulty = 2
+leash_radius = 220.0

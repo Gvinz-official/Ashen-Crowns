@@ -5,7 +5,9 @@ extends SceneTree
 ##       <out.png> [zoom=2] [seconds=0] [focus_dx=0] [focus_dy=0] [busy=0] [select=worker]
 ## focus_dx/dy are cell offsets from the map centre. busy=1 sends workers to
 ## the gold mine and the nearest trees before fast-forwarding. select:
-## worker | soldiers | all | hall | none — what is selected for the shot.
+## worker | soldiers | all | hall | none — what is selected for the shot;
+## camp:<data name> (e.g. camp:mountain_camp) — a scout squad reveals that
+## creep camp, the camera looks at it and its first creature is selected.
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -44,6 +46,17 @@ func _run() -> void:
 			selection.select_units(get_nodes_in_group(&"player_units"))
 		"hall":
 			selection.select(world.get_building_at(world.get_center_cell()))
+		_:
+			if select.begins_with("camp:"):
+				for camp in world.get_camps():
+					if camp.data.resource_path.get_file().get_basename() == select.substr(5):
+						var cells := world.nav.walkable_cells_around(world.nav.nearest_walkable(camp.cell + Vector2i(2, 5), 3), 3)
+						for c in cells:
+							(world.spawn_unit(preload("res://scenes/units/swordsman.tscn"), c, Unit.PLAYER_TEAM) as Soldier).command_hold()
+						world.fog.update_now()
+						await process_frame
+						focus = camp.cell - world.get_center_cell() + Vector2i(1, 1)
+						selection.select(camp.get_alive()[0])
 	camera.global_position = camera.clamp_to_bounds(world.cell_to_world(world.get_center_cell() + focus))
 	camera.step_zoom(zoom - roundi(camera.get_target_zoom()), Vector2(640, 360))
 	await create_timer(1.0).timeout

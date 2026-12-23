@@ -267,7 +267,7 @@ func _place_pois(data: MapData) -> void:
 ## Their cells are kept clear like roads.
 const EXPANSION_MINES := {
 	R.ASHEN_LANDS: [Vector2i(5, -2), 9000],
-	R.IRON_MOUNTAINS: [Vector2i(-4, 4), 14000],
+	R.IRON_MOUNTAINS: [Vector2i(4, -4), 14000],   # beyond the abandoned mine, away from the rival's base
 	R.GOLDEN_PLAINS: [Vector2i(-6, -3), 9000],
 	R.WESTERN_COAST: [Vector2i(-3, 4), 9000],
 }

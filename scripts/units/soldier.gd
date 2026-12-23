@@ -85,13 +85,13 @@ func get_status_text() -> String:
 	else:
 		match order:
 			Order.MOVE:
-				text = "Идёт"
+				text = "Возвращается в лагерь" if leash_radius > 0.0 else "Идёт"
 			Order.ATTACK_MOVE:
 				text = "Атака с движением"
 			Order.HOLD:
 				text = "Держит позицию"
 			_:
-				text = "Ожидает"
+				text = "Охраняет лагерь" if leash_radius > 0.0 else "Ожидает"
 	return text + health_text()
 
 

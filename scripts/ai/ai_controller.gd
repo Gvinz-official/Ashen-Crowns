@@ -32,6 +32,8 @@ static var _data_cache: Dictionary = {}   # PackedScene -> BuildingData
 var profile: AIProfile
 var ledger: ResourceLedger
 var hall: Building
+## The faction's own gold mine next to its Town Hall (never guarded by creeps).
+var home_mine: GoldMine
 var state: State = State.PEACE
 ## Game seconds since the AI started.
 var elapsed: float = 0.0
@@ -53,6 +55,7 @@ func setup(world: WorldMap, ai_profile: AIProfile, hall_cell: Vector2i, target: 
 	ledger = ResourceLedger.new()
 	ledger.name = "Ledger"
 	add_child(ledger)
+	world.register_ledger(profile.team, ledger)
 	world.clear_props_around(hall_cell, profile.base_clearing_radius)
 	hall = world.place_building(TOWN_HALL_SCENE, hall_cell, ledger, true, profile.team)
 	_place_home_mine()
@@ -72,7 +75,7 @@ func _place_home_mine() -> void:
 			for dx in range(-r, r + 1):
 				var c := hall.center_cell + Vector2i(dx, dy)
 				if maxi(absi(dx), absi(dy)) == r and _world.can_place_gold_mine(c):
-					_world.place_gold_mine(c, profile.home_mine_gold)
+					home_mine = _world.place_gold_mine(c, profile.home_mine_gold)
 					return
 
 

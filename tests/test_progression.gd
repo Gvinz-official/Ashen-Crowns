@@ -70,6 +70,7 @@ func _run() -> void:
 	print("Progression tests")
 	_main = (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
 	_main.spawn_rival = false
+	_main.spawn_creeps = false   # camps at the expansion mines have test_creeps.gd
 	root.add_child(_main)
 	await process_frame
 	await process_frame

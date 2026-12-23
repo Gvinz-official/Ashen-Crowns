@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="CampData" format=3]
+
+[ext_resource type="Script" path="res://scripts/world/camp_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/units/bandit.tscn" id="2_bandit"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Лагерь разбойников"
+units = Array[PackedScene]([ExtResource("2_bandit"), ExtResource("2_bandit"), ExtResource("2_bandit"), ExtResource("2_bandit")])
+difficulty = 2
+leash_radius = 300.0

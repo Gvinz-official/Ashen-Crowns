@@ -11,8 +11,12 @@ signal notified(unit: Unit, text: String)
 signal health_changed(unit: Unit, health: int, max_health: int)
 ## Emitted exactly once, when health reaches 0.
 signal died(unit: Unit)
+## A non-fatal hit from `source` (may be null). Camps use it to wake up.
+signal damaged(unit: Unit, source: Unit)
 
 const PLAYER_TEAM := 0
+## Neutral creeps and bandits: hostile to every faction.
+const NEUTRAL_TEAM := 1
 ## Sprite tint per team so factions read apart (player and bandits keep
 ## their own palettes; the Stone Alliance is a cold slate blue).
 const TEAM_TINTS := {
@@ -56,6 +60,8 @@ var _known_max_health: int = 1
 ## even where the player sees.
 var hidden_inside: bool = false
 var is_dead: bool = false
+## The last unit that hit this one (bounty goes to its team).
+var last_attacker: Unit
 var _selected: bool = false
 var _bar: Node2D
 
@@ -166,6 +172,8 @@ func take_damage(amount: int, source: Unit = null) -> int:
 	if is_dead or amount <= 0:
 		return 0
 	var dealt := maxi(amount - get_armor(), 1)
+	if is_instance_valid(source):
+		last_attacker = source
 	health = maxi(health - dealt, 0)
 	health_changed.emit(self, health, get_max_health())
 	_bar.queue_redraw()
@@ -173,7 +181,17 @@ func take_damage(amount: int, source: Unit = null) -> int:
 		die()
 	else:
 		_on_damaged(source)
+		damaged.emit(self, source)
 	return dealt
+
+
+## Restores up to `amount` health (never above the maximum).
+func heal(amount: int) -> void:
+	if is_dead or amount <= 0 or health >= get_max_health():
+		return
+	health = mini(health + amount, get_max_health())
+	health_changed.emit(self, health, get_max_health())
+	_bar.queue_redraw()
 
 
 func die() -> void:
@@ -186,6 +204,8 @@ func die() -> void:
 			remove_from_group(group)
 	stop_moving()
 	_on_death()
+	if data.bounty > 0 and world and is_instance_valid(last_attacker) and last_attacker.team != team:
+		world.award_bounty(last_attacker.team, data.bounty, global_position)
 	died.emit(self)
 	_ring.visible = false
 	_bar.queue_redraw()
@@ -210,8 +230,8 @@ func _draw_health_bar() -> void:
 	if is_dead or (health >= get_max_health() and not _selected):
 		return
 	var ratio := float(health) / get_max_health()
-	var w := 16.0
-	var y := -26.0
+	var w := 16.0 if _sprite.offset.y > -28 else 22.0
+	var y := _sprite.offset.y - 4.0   # just above the sprite (taller creeps too)
 	_bar.draw_rect(Rect2(-w / 2 - 1, y - 1, w + 2, 4), Color(0.08, 0.06, 0.04, 0.9))
 	var color := Color(0.45, 0.85, 0.35) if team == PLAYER_TEAM else Color(0.9, 0.3, 0.25)
 	if team == PLAYER_TEAM and ratio < 0.35:

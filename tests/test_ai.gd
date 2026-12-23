@@ -65,6 +65,10 @@ func _run() -> void:
 	var player_hall := _world.get_building_at(_world.get_center_cell())
 	_check(not _world.nav.find_path(_world.free_cell_near(player_hall), _world.free_cell_near(_ai.hall)).is_empty(),
 		"the two settlements are connected by land")
+	var camps := _world.get_camps().filter(func(c: CreepCamp) -> bool: return c.mine != null)
+	_check(camps.size() == 4 and camps.all(func(c: CreepCamp) -> bool:
+			return c.mine != _ai.home_mine and Vector2(c.cell - _ai.hall.center_cell).length() >= 12.0),
+		"4 creep camps guard the expansion mines, none next to the rival's base or at its own mine")
 	_check(_ai.ledger != _ledger and _ai.ledger.get_amount(ResourceType.Type.GOLD) <= profile.starting_resources[ResourceType.Type.GOLD]
 		and _ai.ledger.get_amount(ResourceType.Type.GOLD) >= profile.starting_resources[ResourceType.Type.GOLD] - 200,
 		"the AI has its own resources")

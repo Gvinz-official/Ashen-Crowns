@@ -656,7 +656,10 @@ func _show_single(node: Node2D) -> void:
 				if w.carried_amount > 0 else "Без груза") + "  ·  ноша %d" % w.get_carry_capacity()
 		else:
 			_stats_label.text = "Урон %d  ·  Броня %d" % [unit.get_attack_damage(), unit.get_armor()]
-		_stats_label.text += "  ·  еда %d" % unit.data.food_cost
+		if unit.team == Unit.PLAYER_TEAM:
+			_stats_label.text += "  ·  еда %d" % unit.data.food_cost
+		if unit.data.bounty > 0:
+			_stats_label.text += "  ·  награда %d золота" % unit.data.bounty
 	elif node is Building and not (node as Building).is_constructed:
 		var b := node as Building
 		_set_bar(roundi(b.get_build_ratio() * 100), 100, "Стройка %d%%" % roundi(b.get_build_ratio() * 100))

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="UnitData" format=3]
+
+[ext_resource type="Script" path="res://scripts/units/unit_data.gd" id="1_data"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Клыкастый вепрь"
+food_cost = 0
+move_speed = 44.0
+max_health = 170
+attack_damage = 12
+attack_range = 34.0
+attack_cooldown = 1.4
+sight_range = 130.0
+armor = 2
+bounty = 18
+role = "Дикий зверь"
