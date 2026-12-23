@@ -398,6 +398,18 @@ func _play_death() -> void:
 	_death_tween.chain().tween_callback(hide)
 
 
+## Loading a save: the hero is fallen (hidden, no food, waits for an altar)
+## without dying again (no bounty, no messages).
+func restore_fallen() -> void:
+	is_dead = true
+	health = 0
+	for group: StringName in [&"units", &"player_units", team_group(team)]:
+		if is_in_group(group):
+			remove_from_group(group)
+	_ring.visible = false
+	hide()
+
+
 ## Brings the hero back at `cell` with full health and mana; level,
 ## experience and abilities are kept.
 func revive(cell: Vector2i) -> void:

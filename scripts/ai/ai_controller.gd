@@ -89,6 +89,46 @@ func setup(world: WorldMap, ai_profile: AIProfile, hall_cell: Vector2i, target: 
 	next_attack_time = profile.first_attack_time
 
 
+## Loading a save: takes over the restored town instead of founding one.
+func restore_state(world: WorldMap, ai_profile: AIProfile, target: Building, ai_ledger: ResourceLedger,
+		d: Dictionary, units: Dictionary, buildings: Dictionary) -> void:
+	_world = world
+	profile = ai_profile
+	_target = target
+	ledger = ai_ledger
+	add_child(ledger)
+	world.register_ledger(profile.team, ledger)
+	SaveGame._restore_amounts(ledger, d["ledger"])
+	hall = buildings.get(d["hall"])
+	if d["home_mine"] != null:
+		for m in world.get_gold_mines():
+			if m.center_cell == SaveGame._to_vi(d["home_mine"]):
+				home_mine = m
+	state = int(d["state"]) as State
+	elapsed = float(d["elapsed"])
+	next_attack_time = float(d["next_attack"])
+	waves_sent = int(d["waves"])
+	for id in d["wave"]:
+		if units.has(id):
+			wave.append(units[id])
+	for id in d["party"]:
+		if units.has(id):
+			creep_party.append(units[id])
+			(units[id] as Soldier).ignore_buildings = true
+	var ci := int(d["creep_camp"])
+	creep_camp = world.get_camps()[ci] if ci >= 0 and ci < world.get_camps().size() else null
+	if state == State.CREEPING and creep_camp == null:
+		state = State.PEACE
+	camps_cleared = int(d["camps_cleared"])
+	defeated = bool(d["defeated"])
+	decisions = int(d["decisions"])
+	_last_gift = SaveGame._from_f(d["last_gift"], -INF)
+	for k: String in d["refused"]:
+		_refused[StringName(k)] = float(d["refused"][k])
+	_warned = bool(d["warned"])
+	_offer_truce = bool(d["offer_truce"])
+
+
 ## A gold mine a few cells from the Town Hall, like the player's.
 func _place_home_mine() -> void:
 	for r in range(5, 9):

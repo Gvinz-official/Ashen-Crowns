@@ -50,6 +50,9 @@ signal event_answered(event: Dictionary, accept: bool)
 signal event_focus_requested(cell: Vector2i)
 ## The player closed the end screen to keep watching the world.
 signal end_screen_closed
+## Game menu (F10) and quick keys F5 / F9: save or load `slot` (GDD 16).
+signal save_requested(slot: String)
+signal load_requested(slot: String)
 
 const ICON_DIR := "res://assets/ui/commands/%s.png"
 ## Unit orders: [id, icon, hotkey, title, description, slot].
@@ -222,6 +225,16 @@ func _exit_tree() -> void:
 func _shortcut_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
+		return
+	if key.physical_keycode in [KEY_F10, KEY_F5, KEY_F9] or (is_menu_open() and key.physical_keycode == KEY_ESCAPE):
+		match key.physical_keycode:
+			KEY_F10, KEY_ESCAPE:
+				toggle_menu()
+			KEY_F5:
+				save_requested.emit("quick")
+			KEY_F9:
+				load_requested.emit("quick")
+		get_viewport().set_input_as_handled()
 		return
 	if _diplo_button != null and key.physical_keycode == KEY_F3:
 		toggle_diplomacy()
@@ -939,7 +952,7 @@ func set_control_scheme(left_click_orders: bool) -> void:
 	_left_click_orders = left_click_orders
 	_hint_label.text = ("ЛКМ — выбрать / приказ  ·  ПКМ — снять выбор" if left_click_orders else
 		"ЛКМ — выбрать  ·  ПКМ — приказ") + \
-		"  ·  рамка — группа  ·  буквы на кнопках — горячие клавиши  ·  Ctrl+1–9 — отряды  ·  F3 — дипломатия  ·  Пробел — пауза  ·  F2 — схема мыши"
+		"  ·  рамка — группа  ·  буквы на кнопках — горячие клавиши  ·  Ctrl+1–9 — отряды  ·  F3 — дипломатия  ·  F10 — меню (F5/F9 — быстрое сохранение)  ·  Пробел — пауза  ·  F2 — схема мыши"
 
 
 func show_message(text: String) -> void:
@@ -1658,3 +1671,87 @@ func get_end_title() -> String:
 
 func get_end_button(name: String) -> Button:
 	return _end_panel.get_node("Box/Buttons/" + name) if _end_panel else null
+
+
+# --- Game menu: save and load (GDD 16) ----------------------------------------------------
+
+var _menu_panel: PanelContainer
+var _menu_rows: Dictionary = {}   # slot -> [Label, save Button, load Button]
+
+
+func toggle_menu() -> void:
+	if _menu_panel == null:
+		_build_menu()
+	_menu_panel.visible = not _menu_panel.visible
+	if _menu_panel.visible:
+		refresh_menu()
+
+
+func is_menu_open() -> bool:
+	return _menu_panel != null and _menu_panel.visible
+
+
+func _build_menu() -> void:
+	_menu_panel = PanelContainer.new()
+	_menu_panel.name = "GameMenu"
+	_menu_panel.add_theme_stylebox_override(&"panel", UiStyle.console_box())
+	_menu_panel.custom_minimum_size = Vector2(520, 0)
+	_menu_panel.position = Vector2(get_viewport().get_visible_rect().size.x / 2.0 - 260.0, 80)
+	_menu_panel.visible = false
+	add_child(_menu_panel)
+	var box := VBoxContainer.new()
+	box.name = "Box"
+	box.add_theme_constant_override(&"separation", 8)
+	_menu_panel.add_child(box)
+	var title := _diplo_label("Меню", 18, UiStyle.TEXT)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var names := {"slot_1": "Слот 1", "slot_2": "Слот 2", "slot_3": "Слот 3", "quick": "Быстрое (F5 / F9)"}
+	for slot in SaveGame.SLOTS:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override(&"separation", 8)
+		var name_label := _diplo_label(names[slot], 13, Color(0.9, 0.8, 0.55))
+		name_label.custom_minimum_size.x = 130
+		row.add_child(name_label)
+		var info := _diplo_label("", 12, Color(0.75, 0.7, 0.6))
+		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(info)
+		var save := _diplo_action_button("Сохранить", &"")
+		save.pressed.connect(func() -> void:
+			save_requested.emit(slot)
+			refresh_menu())
+		row.add_child(save)
+		var load_button := _diplo_action_button("Загрузить", &"")
+		load_button.pressed.connect(func() -> void: load_requested.emit(slot))
+		row.add_child(load_button)
+		box.add_child(row)
+		_menu_rows[slot] = [info, save, load_button]
+	var bottom := HBoxContainer.new()
+	bottom.alignment = BoxContainer.ALIGNMENT_CENTER
+	var resume := _diplo_action_button("Вернуться в игру  [Esc]", &"")
+	resume.pressed.connect(toggle_menu)
+	bottom.add_child(resume)
+	var restart := _diplo_action_button("Новая игра", &"")
+	restart.pressed.connect(func() -> void:
+		get_tree().paused = false
+		get_tree().reload_current_scene())
+	bottom.add_child(restart)
+	var leave := _diplo_action_button("Выйти", &"")
+	leave.pressed.connect(func() -> void: get_tree().quit())
+	bottom.add_child(leave)
+	box.add_child(bottom)
+
+
+## Slot lines: time, era and date of a save, or why it cannot be loaded.
+func refresh_menu() -> void:
+	for slot: String in _menu_rows:
+		var r := SaveGame.read_slot(slot)
+		var row: Array = _menu_rows[slot]
+		(row[0] as Label).text = SaveGame.describe_slot(slot)
+		(row[2] as Button).disabled = not r["ok"]
+
+
+func get_menu_row(slot: String) -> Array:
+	if _menu_panel == null:
+		_build_menu()
+	return _menu_rows.get(slot, [])

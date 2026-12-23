@@ -46,6 +46,22 @@ func setup(world: WorldMap, camp_data: CampData, camp_cell: Vector2i, guarded: G
 		units.append(unit)
 
 
+## Loading a save: the camp takes over creatures that already exist.
+func adopt(world: WorldMap, camp_data: CampData, camp_cell: Vector2i, guarded: GoldMine,
+		members: Array[Soldier], cleared_already: bool) -> void:
+	_world = world
+	data = camp_data
+	cell = camp_cell
+	mine = guarded
+	is_cleared = cleared_already
+	name = "Camp_%d_%d" % [cell.x, cell.y]
+	for unit in members:
+		unit.set_meta(&"camp", self)
+		unit.damaged.connect(_on_member_damaged)
+		unit.died.connect(_on_member_died)
+		units.append(unit)
+
+
 func get_center() -> Vector2:
 	return _world.cell_to_world(cell)
 

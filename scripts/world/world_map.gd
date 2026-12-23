@@ -545,6 +545,16 @@ func add_camp(data: CampData, cell: Vector2i, mine: GoldMine = null) -> CreepCam
 	return camp
 
 
+## Loading a save: a camp around creatures that were restored already.
+func adopt_camp(data: CampData, cell: Vector2i, mine: GoldMine, members: Array[Soldier], cleared: bool) -> CreepCamp:
+	var camp := CreepCamp.new()
+	add_child(camp)
+	camp.adopt(self, data, cell, mine, members, cleared)
+	camp.cleared.connect(func(c: CreepCamp, by_team: int) -> void: camp_cleared.emit(c, by_team))
+	_camps.append(camp)
+	return camp
+
+
 func get_camps() -> Array[CreepCamp]:
 	return _camps
 

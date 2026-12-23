@@ -74,7 +74,14 @@ func _ready() -> void:
 	add_child(progression)
 	_world.register_progression(progression)
 	progression.changed.connect(_on_progression_changed)
-	_spawn_starting_settlement()
+	if load_data.is_empty() and not SaveGame.pending.is_empty():
+		load_data = SaveGame.pending   # a save is being loaded
+		SaveGame.pending = {}
+	var restored := {}
+	if load_data.is_empty():
+		_spawn_starting_settlement()
+	else:
+		restored = SaveGame.restore_world(self, load_data)
 
 	_population.setup(_world, _ledger, ECONOMY, _spawn_inhabitant)
 	_population.population_changed.connect(_hud.set_population)
@@ -116,9 +123,10 @@ func _ready() -> void:
 		_camera.global_position = _camera.clamp_to_bounds(hero.global_position))
 	_world.register_ledger(Unit.PLAYER_TEAM, _ledger)
 	_world.camp_cleared.connect(_on_camp_cleared)
-	_spawn_bandit_camp()
-	if spawn_rival:
-		_spawn_rival()
+	if load_data.is_empty():
+		_spawn_bandit_camp()
+		if spawn_rival:
+			_spawn_rival()
 	diplomacy.notified.connect(_hud.show_message)
 	diplomacy.stance_changed.connect(_on_stance_changed)
 	_hud.diplomacy_requested.connect(_on_diplomacy_action)
@@ -133,6 +141,11 @@ func _ready() -> void:
 	match_rules.notified.connect(_hud.show_message)
 	match_rules.game_over.connect(_on_game_over)
 	_hud.end_screen_closed.connect(func() -> void: get_tree().paused = false)
+	_hud.save_requested.connect(save_game)
+	_hud.load_requested.connect(func(slot: String) -> void:
+		var error := SaveGame.load_slot(get_tree(), slot)
+		if error != "":
+			_hud.show_message("Не удалось загрузить: %s" % error))
 	events = WorldEvents.new()
 	events.name = "WorldEvents"
 	events.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -144,7 +157,7 @@ func _ready() -> void:
 	_hud.event_answered.connect(func(ev: Dictionary, accept: bool) -> void: events.answer(ev, accept))
 	_hud.event_focus_requested.connect(func(cell: Vector2i) -> void:
 		_camera.global_position = _camera.clamp_to_bounds(_world.cell_to_world(cell)))
-	if spawn_creeps:
+	if spawn_creeps and load_data.is_empty():
 		_spawn_mine_camps()
 
 	_hud.bind_world(_world, _camera)
@@ -152,6 +165,9 @@ func _ready() -> void:
 		_camera.global_position = _camera.clamp_to_bounds(pos))
 	_hud.minimap.move_requested.connect(_selection.order_move)
 	_world.fog.visibility_updated.connect(_check_discoveries)
+	if not load_data.is_empty():
+		SaveGame.restore_systems(self, load_data, restored)
+		_hud.show_message("Игра загружена")
 	_world.fog.update_now()
 
 
@@ -198,6 +214,8 @@ var progression: Progression
 @export var spawn_creeps: bool = true
 ## false: world events never start on their own (older test suites).
 @export var spawn_events: bool = true
+## A save to restore instead of a new game (SaveGame.capture format).
+var load_data: Dictionary = {}
 ## Random events, threats and requests (milestone 7.4).
 var events: WorldEvents
 ## Victory, defeat and the game's statistics (siege milestone).
@@ -263,6 +281,13 @@ func _on_camp_cleared(camp: CreepCamp, by_team: int) -> void:
 	if by_team == Unit.PLAYER_TEAM:
 		_hud.show_message("%s зачищен: +%d золота%s" % [camp.data.display_name, camp.data.get_bounty(),
 			", шахта свободна" if camp.mine else ""])
+
+
+## Writes the game to `slot` (slot_1..3 or quick) and tells the player.
+func save_game(slot: String) -> String:
+	var error := SaveGame.save_to_slot(self, slot)
+	_hud.show_message("Игра сохранена" if error == "" else error)
+	return error
 
 
 ## The game is decided: the world freezes under the end screen.

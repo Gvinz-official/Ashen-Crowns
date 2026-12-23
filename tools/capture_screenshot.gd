@@ -13,7 +13,8 @@ extends SceneTree
 ## diplomacy — two gifts sent and the diplomacy window open (7.3);
 ## events — a raid warning and the refugees' question (7.4);
 ## siege — your swordsmen storm the rival's Town Hall (its health shown);
-## victory — the rival's Town Hall has fallen, the end screen is up.
+## victory — the rival's Town Hall has fallen, the end screen is up;
+## menu — the game menu (F10) with a save in slot 1 (a separate folder).
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -65,6 +66,13 @@ func _run() -> void:
 			events.elapsed = 1000.0
 			events.start_event(&"raid")
 			events.start_event(&"refugees")
+		"menu":
+			SaveGame.dir = "user://screenshot_saves"
+			main.save_game("slot_1")
+			var broken := FileAccess.open(SaveGame.path_of("slot_3"), FileAccess.WRITE)
+			broken.store_string("{broken")
+			broken.close()
+			(main.get_node("HUD") as HUD).toggle_menu()
 		"siege", "victory":
 			var rival: AIController = main.rival
 			for c in world.nav.walkable_cells_around(world.free_cell_near(rival.hall), 6):
