@@ -48,6 +48,8 @@ signal diplomacy_requested(action: StringName)
 signal event_answered(event: Dictionary, accept: bool)
 ## A click on an event in the list: look at its place.
 signal event_focus_requested(cell: Vector2i)
+## The player closed the end screen to keep watching the world.
+signal end_screen_closed
 
 const ICON_DIR := "res://assets/ui/commands/%s.png"
 ## Unit orders: [id, icon, hotkey, title, description, slot].
@@ -727,7 +729,8 @@ func _refresh_production_buttons() -> void:
 
 func _refresh_selection() -> void:
 	_selection = _selection.filter(func(n: Node2D) -> bool:
-		return is_instance_valid(n) and not n.is_queued_for_deletion() and not (n is Unit and (n as Unit).is_dead))
+		return is_instance_valid(n) and not n.is_queued_for_deletion() and not (n is Unit and (n as Unit).is_dead) \
+			and not (n is Building and (n as Building).is_destroyed))
 	if _build_open and not _own_workers_selected():
 		_build_open = false
 	_refresh_card()
@@ -774,6 +777,11 @@ func _show_single(node: Node2D) -> void:
 	elif node is Building and not (node as Building).is_constructed:
 		var b := node as Building
 		_set_bar(roundi(b.get_build_ratio() * 100), 100, "Стройка %d%%" % roundi(b.get_build_ratio() * 100))
+	elif node is Building:
+		var b := node as Building
+		_set_bar(b.health, b.get_max_health(), "%d / %d" % [b.health, b.get_max_health()])
+		_stats_label.visible = true
+		_stats_label.text = "Броня %d" % b.get_armor() + ("  ·  повреждено — рабочие могут починить" if b.is_damaged() and b.team == Unit.PLAYER_TEAM else "")
 	if not node is Hero:
 		_mana_row.visible = false
 		_xp_row.visible = false
@@ -1577,3 +1585,76 @@ func get_event_lines() -> PackedStringArray:
 		if b.visible:
 			lines.append(b.text)
 	return lines
+
+
+# --- End of the game ------------------------------------------------------------------------
+
+var _end_panel: PanelContainer
+
+
+## Victory or defeat: title, reason, statistics and what to do next.
+func show_end_screen(victory: bool, reason: String, summary: Array) -> void:
+	if _end_panel != null:
+		_end_panel.queue_free()
+	_end_panel = PanelContainer.new()
+	_end_panel.name = "EndScreen"
+	_end_panel.add_theme_stylebox_override(&"panel", UiStyle.console_box())
+	_end_panel.custom_minimum_size = Vector2(460, 0)
+	var view := get_viewport().get_visible_rect().size
+	_end_panel.position = Vector2(view.x / 2.0 - 230.0, 90)
+	add_child(_end_panel)
+	var box := VBoxContainer.new()
+	box.name = "Box"
+	box.add_theme_constant_override(&"separation", 8)
+	_end_panel.add_child(box)
+	var title := _diplo_label("ПОБЕДА" if victory else "ПОРАЖЕНИЕ", 30,
+		Color(1.0, 0.85, 0.4) if victory else Color(0.95, 0.4, 0.32))
+	title.name = "Title"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	var why := _diplo_label(reason, 14, UiStyle.TEXT)
+	why.name = "Reason"
+	why.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	why.custom_minimum_size.x = 440
+	box.add_child(why)
+	var grid := GridContainer.new()
+	grid.name = "Stats"
+	grid.columns = 2
+	grid.add_theme_constant_override(&"h_separation", 24)
+	for line: Array in summary:
+		grid.add_child(_diplo_label(line[0], 13, Color(0.75, 0.7, 0.6)))
+		grid.add_child(_diplo_label(line[1], 13, UiStyle.TEXT))
+	box.add_child(grid)
+	var row := HBoxContainer.new()
+	row.name = "Buttons"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var keep := _diplo_action_button("Смотреть дальше", &"")
+	keep.name = "Continue"
+	keep.pressed.connect(func() -> void:
+		_end_panel.visible = false
+		end_screen_closed.emit())
+	row.add_child(keep)
+	var again := _diplo_action_button("Новая игра", &"")
+	again.name = "Restart"
+	again.pressed.connect(func() -> void:
+		get_tree().paused = false
+		get_tree().reload_current_scene())
+	row.add_child(again)
+	var leave := _diplo_action_button("Выйти", &"")
+	leave.name = "Quit"
+	leave.pressed.connect(func() -> void: get_tree().quit())
+	row.add_child(leave)
+	box.add_child(row)
+
+
+func is_end_screen_open() -> bool:
+	return _end_panel != null and _end_panel.visible
+
+
+func get_end_title() -> String:
+	return (_end_panel.get_node(^"Box/Title") as Label).text if _end_panel else ""
+
+
+func get_end_button(name: String) -> Button:
+	return _end_panel.get_node("Box/Buttons/" + name) if _end_panel else null

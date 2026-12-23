@@ -12,3 +12,5 @@ description = "Лесной склад: рабочие сдают сюда де�
 buildable = true
 cost = Dictionary[int, int]({4: 80, 0: 60})
 build_time = 25.0
+max_health = 500
+armor = 2

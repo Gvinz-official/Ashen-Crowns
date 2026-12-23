@@ -15,3 +15,5 @@ build_time = 40.0
 footprint = Vector2i(3, 3)
 trains = Array[PackedScene]([ExtResource("2_knight"), ExtResource("3_seer")])
 revives_heroes = true
+max_health = 800
+armor = 3

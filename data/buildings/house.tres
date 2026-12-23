@@ -12,3 +12,5 @@ description = "+6 еды: лимит рабочих и войск."
 buildable = true
 cost = Dictionary[int, int]({4: 50, 0: 50})
 build_time = 20.0
+max_health = 400
+armor = 2

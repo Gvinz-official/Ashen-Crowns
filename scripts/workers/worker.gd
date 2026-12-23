@@ -47,7 +47,9 @@ var _gather_interval: float = 1.0
 var _task_active: bool = false
 ## Waiting at a busy gold mine entrance.
 var _waiting: bool = false
-var _site: Building          # construction site being built
+var _site: Building          # construction site being built (or repaired)
+## True while _site is a finished, damaged building being repaired.
+var _repairing: bool = false
 
 @onready var _carry_sprite: Sprite2D = $CarrySprite
 
@@ -107,11 +109,13 @@ func command_deliver(building: Building) -> void:
 	_go_to_dropoff(building)
 
 
-## Player order to work on a construction site until it is finished.
+## Player order to work on a construction site until it is finished, or to
+## repair a damaged building of its own (costs a share of the building's price).
 func command_build(site: Building) -> void:
 	_cancel_task()
-	if site.is_constructed or site.team != team:
+	if site.team != team or site.is_destroyed or (site.is_constructed and not site.is_damaged()):
 		return
+	_repairing = site.is_constructed
 	var path := world.nav.find_path_to_adjacent(get_cell(), site.get_footprint_cells())
 	if not follow_cell_path(path):
 		_finish_task("Не удаётся подойти к стройке")
@@ -135,9 +139,11 @@ func get_status_text() -> String:
 		Phase.TO_DROPOFF:
 			return "Несёт на склад" + load_text
 		Phase.TO_BUILD:
-			return "Идёт на стройку" + load_text
+			return ("Идёт чинить" if _repairing else "Идёт на стройку") + load_text
 		Phase.BUILDING:
-			return "Строит: %s" % _site.data.display_name if is_instance_valid(_site) else "Строит"
+			if is_instance_valid(_site):
+				return ("Чинит: %s" if _repairing else "Строит: %s") % _site.data.display_name
+			return "Строит"
 	return super.get_status_text() + load_text
 
 
@@ -173,6 +179,7 @@ func _leave_site() -> void:
 	if is_instance_valid(_site):
 		_site.remove_builder(self)
 	_site = null
+	_repairing = false
 
 
 func _cancel_task() -> void:
@@ -265,7 +272,7 @@ func _on_path_blocked() -> void:
 
 
 func _start_building() -> void:
-	if not is_instance_valid(_site) or _site.is_constructed:
+	if not is_instance_valid(_site) or _site.is_destroyed or (_site.is_constructed and not _repairing):
 		_leave_site()
 		phase = Phase.IDLE
 		play(&"idle")
@@ -277,7 +284,10 @@ func _start_building() -> void:
 
 
 func _update_building(delta: float) -> void:
-	if not is_instance_valid(_site) or _site.is_constructed:
+	if _repairing:
+		_update_repair(delta)
+		return
+	if not is_instance_valid(_site) or _site.is_constructed or _site.is_destroyed:
 		# Finished by someone else, or cancelled by the player.
 		_leave_site()
 		phase = Phase.IDLE
@@ -285,6 +295,19 @@ func _update_building(delta: float) -> void:
 		return
 	if _site.add_build_progress(delta * (1.0 + world.bonus(team, "build_speed"))):
 		notify("Построено: %s" % _site.data.display_name)
+		_leave_site()
+		phase = Phase.IDLE
+		play(&"idle")
+
+
+func _update_repair(delta: float) -> void:
+	if not is_instance_valid(_site) or _site.is_destroyed:
+		_leave_site()
+		phase = Phase.IDLE
+		play(&"idle")
+		return
+	if not _site.repair(delta * (1.0 + world.bonus(team, "build_speed"))):
+		notify(("Отремонтировано: %s" % _site.data.display_name) if not _site.is_damaged() else "Не хватает ресурсов на ремонт")
 		_leave_site()
 		phase = Phase.IDLE
 		play(&"idle")
@@ -354,6 +377,9 @@ func _after_resource_lost() -> void:
 
 
 func _deliver() -> void:
+	if carried_amount > 0 and (not is_instance_valid(_dropoff) or not _dropoff.accepts(carried_type)):
+		_go_to_dropoff()   # the storage was destroyed on the way: find another
+		return
 	if is_instance_valid(_dropoff) and carried_amount > 0:
 		carried_amount -= _dropoff.deposit(carried_type, carried_amount)
 	_dropoff = null

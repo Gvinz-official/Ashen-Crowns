@@ -16,6 +16,12 @@ extends Resource
 ## Worker-seconds of labour: two builders finish twice as fast.
 @export var build_time: float = 20.0
 
+@export_group("Durability")
+## Health when finished; a construction site grows from 10% with progress.
+@export var max_health: int = 500
+## Flat reduction of each hit (fortified walls; a hit always deals 1).
+@export var armor: int = 2
+
 @export_group("Footprint")
 ## Size in cells (odd sizes are centred on the placement cell; even sizes
 ## extend towards +x/+y from the cell up-left of centre).

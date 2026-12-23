@@ -287,7 +287,7 @@ func _prune() -> void:
 	var alive: Array[Node2D] = []
 	for n in _selection:
 		if is_instance_valid(n) and not n.is_queued_for_deletion() \
-				and not (n is Unit and (n as Unit).is_dead):
+				and not (n is Unit and (n as Unit).is_dead) and not (n is Building and (n as Building).is_destroyed):
 			alive.append(n)
 	if alive.size() != _selection.size():
 		_selection = alive
@@ -478,10 +478,15 @@ func _issue_attack_move(world_pos: Vector2) -> void:
 	var enemy := _world.pick_unit(world_pos)
 	if enemy != null and not _world.are_enemies(Unit.PLAYER_TEAM, enemy.team):
 		enemy = null
+	var fort := _world.pick_building(world_pos) if enemy == null else null
+	if fort != null and not _world.are_enemies(Unit.PLAYER_TEAM, fort.team):
+		fort = null
 	var soldiers := get_own_soldiers()
 	for s in soldiers:
 		if enemy:
 			s.command_attack(enemy)
+		elif fort:
+			s.command_attack_building(fort)
 		else:
 			s.command_attack_move(world_pos)
 	_world.show_click_marker(world_pos, ClickIndicator.Kind.ATTACK)
@@ -559,6 +564,13 @@ func issue_order(world_pos: Vector2, building_click_selects: bool = false) -> bo
 		return true
 
 	var building := _world.pick_building(world_pos)
+	if building != null and _world.are_enemies(Unit.PLAYER_TEAM, building.team) and not soldiers.is_empty():
+		for s in soldiers:
+			s.command_attack_building(building)   # siege
+		_move_others(units, soldiers, building.global_position)
+		_world.show_click_marker(world_pos, ClickIndicator.Kind.ATTACK)
+		_world.flash_target(building)
+		return true
 	if building != null and building.team != Unit.PLAYER_TEAM:
 		building = null if not building_click_selects else building
 		if building != null:
@@ -570,11 +582,17 @@ func issue_order(world_pos: Vector2, building_click_selects: bool = false) -> bo
 			for w in workers:
 				w.command_build(building)
 			ordered = true
-		elif building.is_dropoff():
-			for w in workers:
-				if w.carried_amount > 0:
-					w.command_deliver(building)
-					ordered = true
+		else:
+			if building.is_dropoff():
+				for w in workers:
+					if w.carried_amount > 0:
+						w.command_deliver(building)
+						ordered = true
+			if building.is_damaged():
+				for w in workers:
+					if w.carried_amount == 0 or not building.is_dropoff():
+						w.command_build(building)   # repair
+						ordered = true
 		if ordered:
 			_world.show_click_marker(world_pos, ClickIndicator.Kind.ACTION)
 			_world.flash_target(building)

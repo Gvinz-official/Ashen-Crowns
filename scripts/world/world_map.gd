@@ -15,6 +15,10 @@ signal building_removed(building: Building)
 ## A creature's bounty went to `team` (stage Э3).
 signal bounty_awarded(team: int, amount: int, world_pos: Vector2)
 signal camp_cleared(camp: CreepCamp, by_team: int)
+## A building was destroyed in a siege; `by_team` is the attacker's (-1 unknown).
+signal building_destroyed(building: Building, by_team: int)
+## Any unit died; `killer` may be null.
+signal unit_died(unit: Unit, killer: Unit)
 
 ## Prop id -> scene. Scenes hold the sprite, its ground pivot and flags.
 const PROP_SCENES := {
@@ -282,6 +286,48 @@ func cancel_construction(building: Building) -> bool:
 	building.queue_free()
 	building_removed.emit(building)
 	return true
+
+
+## A building at 0 health: its cells free up at once, its work stops (no
+## refunds), the ruin sinks and fades, then the node is freed.
+func destroy_building(building: Building, source: Unit = null) -> void:
+	if not _buildings.has(building):
+		return
+	for cell in building.get_footprint_cells():
+		_occupancy.erase(cell)
+		nav.set_blocked(cell, false)
+	_buildings.erase(building)
+	building.queue.clear()
+	building.research = null
+	building.reviving = null
+	var by_team := source.team if is_instance_valid(source) else -1
+	if diplomacy != null and by_team == Unit.PLAYER_TEAM and diplomacy.get_faction(building.team) != null:
+		diplomacy.change_relation(building.team, -5.0, "Вы разрушаете их здания")
+	SpellFx.ring(_objects, building.global_position, 60.0, Color(0.85, 0.6, 0.35), 0.8)
+	var tween := building.create_tween().set_parallel()
+	tween.tween_property(building, "modulate", Color(0.35, 0.3, 0.28, 0.0), 0.9)
+	tween.tween_property(building, "position:y", building.position.y + 10.0, 0.9)
+	tween.chain().tween_callback(building.queue_free)
+	building_removed.emit(building)
+	building_destroyed.emit(building, by_team)
+
+
+func on_unit_died(unit: Unit, killer: Unit) -> void:
+	unit_died.emit(unit, killer if is_instance_valid(killer) else null)
+
+
+## Front-most enemy building (of `team`'s enemies) within `radius` of `pos`.
+func find_enemy_building(team: int, pos: Vector2, radius: float) -> Building:
+	var best: Building = null
+	var best_d := radius
+	for b in _buildings:
+		if b.is_destroyed or not are_enemies(team, b.team):
+			continue
+		var d := b.distance_from(pos)
+		if d <= best_d:
+			best_d = d
+			best = b
+	return best
 
 
 ## Removes props (trees, rocks, bushes) within `radius` cells of `center`,

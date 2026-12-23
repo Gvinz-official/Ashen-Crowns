@@ -18,6 +18,10 @@ signal queue_changed(building: Building)
 signal research_changed(building: Building)
 ## A fallen hero came back at this altar (stage Э4).
 signal hero_revived(building: Building, hero: Hero)
+## A hit landed (siege); `source` may be null.
+signal damaged(building: Building, source: Unit)
+## Health reached 0: the building is about to leave the world.
+signal destroyed(building: Building, source: Unit)
 
 const MAX_QUEUE := 5
 
@@ -29,6 +33,13 @@ const BAR_FILL := Color(0.85, 0.7, 0.35)
 
 ## Cell the building is centred on.
 var center_cell: Vector2i
+var health: int = 1
+## True from the killing blow until the ruin is gone (no longer targetable).
+var is_destroyed: bool = false
+## The last unit that hit the building (credit for its destruction).
+var last_attacker: Unit
+var _hp_bar: Node2D
+var _repair_debt: Dictionary = {}   # resource -> fraction not yet paid
 var is_constructed: bool = true
 ## Worker-seconds of labour invested so far.
 var build_progress: float = 0.0
@@ -76,6 +87,101 @@ func _ready() -> void:
 	for child in get_children():
 		if child is Sprite2D:
 			(child as Sprite2D).self_modulate = team_tint
+	if is_constructed:
+		health = get_max_health()
+	_hp_bar = Node2D.new()
+	_hp_bar.z_index = 20
+	_hp_bar.draw.connect(_draw_hp_bar)
+	add_child(_hp_bar)
+
+
+# --- Durability (siege) -----------------------------------------------------------------
+
+## Share of a building's cost that a full repair costs.
+const REPAIR_COST_SHARE := 0.35
+
+var _selected: bool = false
+
+
+func get_max_health() -> int:
+	return data.max_health
+
+
+func get_armor() -> int:
+	return data.armor
+
+
+func is_damaged() -> bool:
+	return is_constructed and not is_destroyed and health < get_max_health()
+
+
+## A hit of `amount` (armour reduces it, minimum 1). Returns damage dealt.
+func take_damage(amount: int, source: Unit = null) -> int:
+	if is_destroyed or amount <= 0:
+		return 0
+	var dealt := maxi(amount - get_armor(), 1)
+	if is_instance_valid(source):
+		last_attacker = source
+	health = maxi(health - dealt, 0)
+	_hp_bar.queue_redraw()
+	if health == 0:
+		is_destroyed = true
+		destroyed.emit(self, source)
+		if _world:
+			_world.destroy_building(self, source)
+	else:
+		damaged.emit(self, source)
+	return dealt
+
+
+## A worker's `seconds` of repair: restores health at the building's
+## construction pace and pays REPAIR_COST_SHARE of its cost for a full
+## repair. Returns false when nothing is left to repair or the owner can
+## not pay (the worker stops).
+func repair(seconds: float) -> bool:
+	if not is_damaged():
+		return false
+	var amount := float(get_max_health()) / maxf(data.build_time, 1.0) * seconds
+	var share := amount / get_max_health() * REPAIR_COST_SHARE
+	var bill: Dictionary[ResourceType.Type, int] = {}
+	for type: int in data.cost:
+		_repair_debt[type] = _repair_debt.get(type, 0.0) + data.cost[type] * share
+		if _repair_debt[type] >= 1.0:
+			bill[type] = int(_repair_debt[type])
+	if not bill.is_empty():
+		if _ledger == null or not _ledger.try_spend(bill):
+			return false
+		for type: int in bill:
+			_repair_debt[type] -= bill[type]
+	health = mini(health + maxi(roundi(amount), 1), get_max_health())
+	_hp_bar.queue_redraw()
+	return health < get_max_health()
+
+
+## Health bar over the roof: while damaged, building or selected.
+func _draw_hp_bar() -> void:
+	if is_destroyed or (health >= get_max_health() and is_constructed and not _selected):
+		return
+	var top := 0.0
+	for child in get_children():
+		if child is Sprite2D:
+			top = minf(top, (child as Sprite2D).offset.y)
+	var w := 44.0
+	var y := top - 6.0
+	var ratio := float(health) / get_max_health()
+	_hp_bar.draw_rect(Rect2(-w / 2 - 1, y - 1, w + 2, 5), Color(0.08, 0.06, 0.04, 0.9))
+	var color := Color(0.45, 0.85, 0.35) if team == Unit.PLAYER_TEAM else Color(0.9, 0.3, 0.25)
+	if team == Unit.PLAYER_TEAM and ratio < 0.35:
+		color = Color(0.95, 0.75, 0.25)
+	_hp_bar.draw_rect(Rect2(-w / 2, y, w * ratio, 3), color)
+
+
+## Nearest distance from `pos` to the building's footprint (world pixels).
+func distance_from(pos: Vector2) -> float:
+	var best := INF
+	for cell in get_footprint_cells():
+		best = minf(best, pos.distance_to(_world.cell_to_world(cell)))
+	return maxf(best - 20.0, 0.0)
 
 
 func get_ledger() -> ResourceLedger:
@@ -104,11 +210,11 @@ func is_cell_blocking(cell: Vector2i) -> bool:
 
 
 func is_dropoff() -> bool:
-	return is_constructed and not data.accepted_resources.is_empty()
+	return is_constructed and not is_destroyed and not data.accepted_resources.is_empty()
 
 
 func accepts(type: ResourceType.Type) -> bool:
-	return is_constructed and data.accepted_resources.has(type)
+	return is_constructed and not is_destroyed and data.accepted_resources.has(type)
 
 
 ## Stores up to `amount` of `type`; returns the amount actually accepted
@@ -126,6 +232,9 @@ func deposit(type: ResourceType.Type, amount: int) -> int:
 
 
 func set_selected(selected: bool) -> void:
+	_selected = selected
+	if _hp_bar:
+		_hp_bar.queue_redraw()
 	modulate = Color(1.12, 1.12, 1.05) if selected else Color.WHITE
 	if not is_constructed:
 		_apply_construction_look()
@@ -135,6 +244,8 @@ func get_status_text() -> String:
 	if not is_constructed:
 		return "Строится: %d%% · строителей: %d" % [roundi(get_build_ratio() * 100.0), get_builder_count()]
 	var parts: PackedStringArray = []
+	if is_damaged():
+		parts.append("Повреждено: нужен ремонт")
 	if not data.accepted_resources.is_empty():
 		parts.append("Принимает: %s" % ", ".join(data.accepted_resources.map(func(t: int) -> String: return ResourceType.DISPLAY_NAMES[t].to_lower())))
 	if data.population_capacity > 0:
@@ -431,6 +542,7 @@ func hit_test(world_pos: Vector2) -> bool:
 func begin_construction() -> void:
 	is_constructed = false
 	build_progress = 0.0
+	health = maxi(roundi(get_max_health() * 0.1), 1)
 	for child in get_children():
 		var sprite := child as Sprite2D
 		if sprite:
@@ -470,7 +582,12 @@ func remove_builder(worker: Node) -> void:
 func add_build_progress(seconds: float) -> bool:
 	if is_constructed or seconds <= 0.0:
 		return false
+	var before := build_progress
 	build_progress = minf(build_progress + seconds, data.build_time)
+	# The site gains the other 90% of its health as it rises.
+	health = mini(health + roundi(get_max_health() * 0.9 * (build_progress - before) / maxf(data.build_time, 0.01)), get_max_health())
+	if _hp_bar:
+		_hp_bar.queue_redraw()
 	if build_progress >= data.build_time:
 		_finish_construction()
 		return true

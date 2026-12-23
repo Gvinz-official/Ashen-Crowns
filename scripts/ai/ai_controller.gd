@@ -53,6 +53,8 @@ var waves_sent: int = 0
 var creep_camp: CreepCamp
 var creep_party: Array[Soldier] = []
 var camps_cleared: int = 0
+## Its Town Hall fell: the faction stops thinking (its units stay).
+var defeated: bool = false
 ## Heroes walking home to heal.
 var _resting: Array = []
 var _last_gift: float = -INF
@@ -99,7 +101,7 @@ func _place_home_mine() -> void:
 
 
 func _process(delta: float) -> void:
-	if _world == null or not is_instance_valid(hall):
+	if _world == null or defeated or not is_instance_valid(hall) or hall.is_destroyed:
 		return
 	elapsed += delta
 	_tick -= delta
@@ -571,6 +573,7 @@ func _manage_creeping() -> void:
 	for i in profile.creep_party_size:
 		creep_party.append(ready[i])
 	for s in creep_party:
+		s.ignore_buildings = true   # hunting creeps, not besieging towns on the way
 		s.command_attack_move(camp.get_center())
 	state = State.CREEPING
 
@@ -592,6 +595,7 @@ func _update_creeping() -> void:
 
 func _end_creeping() -> void:
 	for s in creep_party:
+		s.ignore_buildings = false
 		if not _resting.has(s):
 			s.command_move(_guard_point())
 	creep_party.clear()

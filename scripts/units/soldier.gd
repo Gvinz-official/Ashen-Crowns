@@ -9,6 +9,9 @@ extends Unit
 ## - A hit while idle makes the soldier retaliate.
 ## - leash_radius > 0 (camp guards): give up the chase and walk home when
 ##   the target leaves that radius around the spawn point.
+## - Siege: an enemy building can be attacked (`siege`); idle and
+##   attack-moving soldiers pick the nearest enemy building in sight when no
+##   enemy unit is there (units always come first). Camp guards never do.
 ## Enemy scans run on a timer, not every frame.
 
 ## CAST: a hero walks into range to use an ability (stage Э4).
@@ -25,9 +28,14 @@ const RANGED_REACH := 70.0
 
 ## > 0: guard behaviour around the spawn point (world pixels).
 @export var leash_radius: float = 0.0
+## true: never picks buildings on its own (an AI party out hunting creeps
+## must not stop to besiege the town it passes).
+var ignore_buildings: bool = false
 
 var order: Order = Order.IDLE
 var target: Unit
+## Enemy building under attack (siege).
+var siege: Building
 var home: Vector2
 
 var _move_goal: Vector2
@@ -49,6 +57,7 @@ func _ready() -> void:
 func command_move(world_pos: Vector2) -> void:
 	order = Order.MOVE
 	target = null
+	siege = null
 	super.command_move(world_pos)
 
 
@@ -57,12 +66,28 @@ func command_attack(enemy: Unit) -> void:
 		return
 	order = Order.ATTACK
 	target = enemy
+	siege = null
 	_repath = 0.0
+
+
+## Attack an enemy building until it falls.
+func command_attack_building(building: Building) -> void:
+	if not _is_enemy_building(building) or not can_attack():
+		return
+	order = Order.ATTACK
+	target = null
+	siege = building
+	_chase_cell = Vector2i(-1, -1)
+
+
+func _is_enemy_building(b: Building) -> bool:
+	return is_instance_valid(b) and not b.is_destroyed and world.are_enemies(team, b.team)
 
 
 func command_attack_move(world_pos: Vector2) -> void:
 	order = Order.ATTACK_MOVE
 	target = null
+	siege = null
 	_move_goal = world_pos
 	super.command_move(world_pos)
 
@@ -70,6 +95,7 @@ func command_attack_move(world_pos: Vector2) -> void:
 func command_stop() -> void:
 	order = Order.IDLE
 	target = null
+	siege = null
 	stop_moving()
 	play(&"idle")
 
@@ -77,6 +103,7 @@ func command_stop() -> void:
 func command_hold() -> void:
 	order = Order.HOLD
 	target = null
+	siege = null
 	stop_moving()
 	play(&"idle")
 
@@ -85,6 +112,8 @@ func get_status_text() -> String:
 	var text := ""
 	if is_instance_valid(target) and not target.is_dead:
 		text = "Атакует: %s" % target.get_display_name()
+	elif _is_enemy_building(siege):
+		text = "Штурмует: %s" % siege.data.display_name
 	else:
 		match order:
 			Order.MOVE:
@@ -120,6 +149,10 @@ func _process(delta: float) -> void:
 			_scan = SCAN_INTERVAL
 			var reach := data.attack_range if order == Order.HOLD else data.sight_range
 			target = _find_enemy(reach)
+			if target == null and siege == null and leash_radius <= 0.0 and not ignore_buildings:
+				siege = world.find_enemy_building(team, global_position, reach)
+	if siege != null and not _is_enemy_building(siege):
+		_on_siege_lost()
 	if target != null:
 		if leash_radius > 0.0 and target.global_position.distance_to(home) > leash_radius:
 			target = null
@@ -127,6 +160,8 @@ func _process(delta: float) -> void:
 			super.command_move(home)
 			return
 		_engage(delta)
+	elif siege != null:
+		_engage_building(delta)
 
 
 func _engage(delta: float) -> void:
@@ -158,6 +193,50 @@ func _engage(delta: float) -> void:
 			if order == Order.ATTACK:
 				order = Order.IDLE
 				notify("Цель недостижима")
+
+
+func _engage_building(delta: float) -> void:
+	if siege.distance_from(global_position) <= data.attack_range:
+		if is_moving():
+			stop_moving()
+		face_towards(siege.global_position)
+		if _cooldown <= 0.0:
+			_cooldown = data.attack_cooldown
+			_swing = SWING_SECONDS
+			_anim_time = 0.0
+			play(&"attack")
+			if data.attack_range > RANGED_REACH:
+				SpellFx.bolt(world.get_fx_layer(), global_position + Vector2(0, -14), siege.global_position + Vector2(0, -20),
+					Color(1.0, 0.75, 0.4), 0.18)
+			siege.take_damage(get_attack_damage(), self)
+		elif _swing <= 0.0:
+			play(&"idle")
+		return
+	if order == Order.HOLD:
+		siege = null
+		return
+	_repath -= delta
+	if not is_moving() or _repath <= 0.0 and _chase_cell == Vector2i(-1, -1):
+		_repath = REPATH_INTERVAL * 3.0
+		_chase_cell = siege.center_cell
+		if follow_cell_path(world.nav.find_path_to_adjacent(get_cell(), siege.get_footprint_cells())):
+			skip_first_waypoint()
+		else:
+			siege = null
+			if order == Order.ATTACK:
+				order = Order.IDLE
+				notify("К зданию не подойти")
+
+
+func _on_siege_lost() -> void:
+	siege = null
+	_chase_cell = Vector2i(-1, -1)
+	match order:
+		Order.ATTACK:
+			order = Order.IDLE
+			play(&"idle")
+		Order.ATTACK_MOVE:
+			super.command_move(_move_goal)
 
 
 func _strike() -> void:
@@ -227,4 +306,5 @@ func _on_path_finished() -> void:
 
 func _on_death() -> void:
 	target = null
+	siege = null
 	order = Order.IDLE

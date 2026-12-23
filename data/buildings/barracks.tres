@@ -13,3 +13,5 @@ cost = Dictionary[int, int]({4: 160, 0: 60})
 build_time = 35.0
 footprint = Vector2i(3, 3)
 trains = Array[PackedScene]([ExtResource("2_swordsman")])
+max_health = 900
+armor = 3

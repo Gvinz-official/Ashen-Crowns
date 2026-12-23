@@ -11,7 +11,9 @@ extends SceneTree
 ## heroes | altar — an altar beside the hall, both heroes (levels 4 and 3,
 ## abilities learned) and the knight or the altar selected (stage Э4);
 ## diplomacy — two gifts sent and the diplomacy window open (7.3);
-## events — a raid warning and the refugees' question (7.4).
+## events — a raid warning and the refugees' question (7.4);
+## siege — your swordsmen storm the rival's Town Hall (its health shown);
+## victory — the rival's Town Hall has fallen, the end screen is up.
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -63,6 +65,18 @@ func _run() -> void:
 			events.elapsed = 1000.0
 			events.start_event(&"raid")
 			events.start_event(&"refugees")
+		"siege", "victory":
+			var rival: AIController = main.rival
+			for c in world.nav.walkable_cells_around(world.free_cell_near(rival.hall), 6):
+				var s := world.spawn_unit(preload("res://scenes/units/swordsman.tscn"), c, Unit.PLAYER_TEAM) as Soldier
+				s.command_attack_building(rival.hall)
+			rival.hall.take_damage(700)
+			world.fog.update_now()
+			await process_frame
+			focus = rival.hall.center_cell - world.get_center_cell() + Vector2i(1, 1)
+			selection.select(rival.hall)
+			if select == "victory":
+				rival.hall.take_damage(100000)
 		"heroes", "altar":
 			var shown := await _spawn_heroes(main, world)
 			focus = world.world_to_cell(shown[0].global_position) - world.get_center_cell() + Vector2i(0, 2)

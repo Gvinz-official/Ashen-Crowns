@@ -155,6 +155,7 @@ func _run() -> void:
 		"never a camp next to the player's base (the bandit camp is left alone)")
 	var xp0 := knight.experience
 	_ai.think()
+	_check(_ai.creep_party.all(func(u: Soldier) -> bool: return u.ignore_buildings), "the party ignores buildings on the way")
 	_check(_ai.state == AIController.State.CREEPING and _ai.creep_party.has(knight)
 		and _ai.creep_party.size() == profile.creep_party_size + 1, "the hero leads a party of %d against it" % profile.creep_party_size)
 	var cleared := await _wait_until(func() -> bool: return camp.is_cleared and _ai.camps_cleared > cleared0, 200.0)

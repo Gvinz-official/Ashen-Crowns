@@ -303,6 +303,8 @@ func die() -> void:
 		world.award_experience(last_attacker.team, self)
 		world.on_unit_killed(self, last_attacker)
 	_buffs.clear()
+	if world:
+		world.on_unit_died(self, last_attacker if is_instance_valid(last_attacker) else null)
 	died.emit(self)
 	_ring.visible = false
 	_bar.queue_redraw()

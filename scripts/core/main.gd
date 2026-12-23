@@ -125,6 +125,14 @@ func _ready() -> void:
 	if rival != null:
 		diplomacy.register_faction(rival)
 		_hud.bind_diplomacy(diplomacy, rival)
+	match_rules = MatchRules.new()
+	match_rules.name = "MatchRules"
+	match_rules.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(match_rules)
+	match_rules.setup(_world, _town_hall, _ledger, rival)
+	match_rules.notified.connect(_hud.show_message)
+	match_rules.game_over.connect(_on_game_over)
+	_hud.end_screen_closed.connect(func() -> void: get_tree().paused = false)
 	events = WorldEvents.new()
 	events.name = "WorldEvents"
 	events.process_mode = Node.PROCESS_MODE_PAUSABLE
@@ -192,6 +200,8 @@ var progression: Progression
 @export var spawn_events: bool = true
 ## Random events, threats and requests (milestone 7.4).
 var events: WorldEvents
+## Victory, defeat and the game's statistics (siege milestone).
+var match_rules: MatchRules
 
 
 ## The Stone Alliance settles in the Iron Mountains, on a spot the player
@@ -253,6 +263,12 @@ func _on_camp_cleared(camp: CreepCamp, by_team: int) -> void:
 	if by_team == Unit.PLAYER_TEAM:
 		_hud.show_message("%s зачищен: +%d золота%s" % [camp.data.display_name, camp.data.get_bounty(),
 			", шахта свободна" if camp.mine else ""])
+
+
+## The game is decided: the world freezes under the end screen.
+func _on_game_over(victory: bool, reason: String) -> void:
+	get_tree().paused = true
+	_hud.show_end_screen(victory, reason, match_rules.get_summary(_hud.game_time))
 
 
 ## A treaty changed: rings, vision and the minimap follow at once.

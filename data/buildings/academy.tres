@@ -11,3 +11,5 @@ buildable = true
 cost = Dictionary[int, int]({4: 150, 0: 100})
 build_time = 30.0
 footprint = Vector2i(2, 2)
+max_health = 700
+armor = 3
