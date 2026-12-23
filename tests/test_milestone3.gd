@@ -283,6 +283,36 @@ func _run() -> void:
 	else:
 		print("  SKIP  re-plan check (%s)" % _world.last_error)
 
+	# --- Health of a site grows with the work (frame-sized steps) ------------------
+	_ledger.add(W, 500)
+	_ledger.add(G, 500)
+	var hp_site := _world.start_construction(_catalog.get_scene(house_i), house,
+		_find_free_spot(house, center + Vector2i(-7, 7)), _ledger)
+	if hp_site != null:
+		var max_hp := hp_site.get_max_health()
+		_check(hp_site.health == roundi(max_hp * 0.1), "a new site starts at 10%% health (%d / %d)" % [hp_site.health, max_hp])
+		var steps := 0
+		while not hp_site.add_build_progress(1.0 / 60.0) and steps < 100000:
+			steps += 1
+			if steps == int(house.build_time * 60.0 / 2.0):
+				_check(absi(hp_site.health - roundi(max_hp * 0.55)) <= 2,
+					"half built in 1/60 s steps -> ~55%% health (%d / %d)" % [hp_site.health, max_hp])
+		_check(hp_site.is_constructed and hp_site.health == max_hp,
+			"finished in 1/60 s steps -> full health, not «broken» (%d / %d)" % [hp_site.health, max_hp])
+		_ledger.add(W, 500)
+		_ledger.add(G, 500)
+		var hurt_site := _world.start_construction(_catalog.get_scene(house_i), house,
+			_find_free_spot(house, center + Vector2i(7, -7)), _ledger)
+		if hurt_site != null:
+			hurt_site.add_build_progress(house.build_time * 0.5)
+			hurt_site.take_damage(60)
+			while not hurt_site.add_build_progress(1.0 / 60.0):
+				pass
+			_check(hurt_site.health < max_hp and hurt_site.health >= max_hp - 60 - 1,
+				"damage taken during construction is kept (%d / %d)" % [hurt_site.health, max_hp])
+		else:
+			_check(false, "a second site for the damage check (%s)" % _world.last_error)
+
 	_check(_ledger.get_amount(W) >= 0 and _ledger.get_amount(G) >= 0, "no resource went negative")
 	_finish()
 

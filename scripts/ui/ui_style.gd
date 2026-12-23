@@ -27,8 +27,13 @@ static func frame_box(texture: Texture2D, margin: int, content: int) -> StyleBox
 	return box
 
 
+## Carved wooden panel (console, windows). The 28 px plank centre of the
+## texture is tiled, not stretched, so large windows stay even.
 static func console_box() -> StyleBoxTexture:
-	return frame_box(CONSOLE_FRAME, 10, 10)
+	var box := frame_box(CONSOLE_FRAME, 10, 10)
+	box.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	box.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	return box
 
 
 static func slot_box() -> StyleBoxTexture:

@@ -238,6 +238,10 @@ func _shortcut_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key == null or not key.pressed or key.echo or key.ctrl_pressed or key.alt_pressed or key.meta_pressed:
 		return
+	if key.physical_keycode == KEY_F1 or (is_controls_open() and key.physical_keycode == KEY_ESCAPE):
+		toggle_controls()
+		get_viewport().set_input_as_handled()
+		return
 	if key.physical_keycode in [KEY_F10, KEY_F5, KEY_F9] or (is_menu_open() and key.physical_keycode == KEY_ESCAPE):
 		match key.physical_keycode:
 			KEY_F10, KEY_ESCAPE:
@@ -1087,9 +1091,258 @@ static func _unit_icon(scene: PackedScene) -> Texture2D:
 ## Updates the controls hint for the active mouse scheme.
 func set_control_scheme(left_click_orders: bool) -> void:
 	_left_click_orders = left_click_orders
-	_hint_label.text = ("ЛКМ — выбрать / приказ  ·  ПКМ — снять выбор" if left_click_orders else
-		"ЛКМ — выбрать  ·  ПКМ — приказ") + \
-		"  ·  рамка — группа  ·  буквы на кнопках — горячие клавиши  ·  Ctrl+1–9 — отряды  ·  F3 — дипломатия  ·  F10 — меню (F5/F9 — быстрое сохранение)  ·  Пробел — пауза  ·  F2 — схема мыши"
+	# The screen stays clean: all the keys live in the «Управление» window (F1).
+	_hint_label.text = "F1 — управление"
+	if _controls_panel != null:
+		_fill_controls()
+
+
+# --- Chronicle: story scenes and the chapter tracker -------------------------------------
+
+var _chronicle: Chronicle
+var _story_panel: PanelContainer
+var _story_title: Label
+var _story_speaker: Label
+var _story_text: Label
+var _story_next: Button
+var _story_lines: Array = []
+var _story_page: int = 0
+var _story_queue: Array = []   # [title, lines] waiting for the open scene to close
+var _tracker: PanelContainer
+var _tracker_title: Label
+var _tracker_goals: VBoxContainer
+
+
+func bind_chronicle(chronicle: Chronicle) -> void:
+	_chronicle = chronicle
+	chronicle.scene_requested.connect(show_story)
+	chronicle.changed.connect(_refresh_tracker)
+	chronicle.notified.connect(show_message)
+	_build_story_widgets()
+	_refresh_tracker()
+
+
+func _build_story_widgets() -> void:
+	_story_panel = PanelContainer.new()
+	_story_panel.name = "Story"
+	_story_panel.add_theme_stylebox_override(&"panel", UiStyle.console_box())
+	_story_panel.custom_minimum_size = Vector2(600, 0)
+	_story_panel.visible = false
+	add_child(_story_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override(&"separation", 6)
+	_story_panel.add_child(box)
+	_story_title = _diplo_label("", 18, UiStyle.TITLE)
+	_story_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_story_title)
+	_story_speaker = _diplo_label("", 14, UiStyle.HOTKEY)
+	box.add_child(_story_speaker)
+	_story_text = _diplo_label("", 14, UiStyle.TEXT)
+	_story_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_story_text.custom_minimum_size.x = 570
+	box.add_child(_story_text)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_END
+	_story_next = _diplo_action_button("Далее", &"")
+	_story_next.pressed.connect(_story_advance)
+	row.add_child(_story_next)
+	box.add_child(row)
+
+	_tracker = PanelContainer.new()
+	_tracker.name = "ChronicleTracker"
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.06, 0.04, 0.03, 0.78)
+	style.border_color = Color(0.36, 0.28, 0.16)
+	style.set_border_width_all(1)
+	style.set_content_margin_all(6)
+	_tracker.add_theme_stylebox_override(&"panel", style)
+	_tracker.custom_minimum_size.x = 250
+	add_child(_tracker)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override(&"separation", 2)
+	_tracker.add_child(col)
+	var head := HBoxContainer.new()
+	_tracker_title = _diplo_label("", 13, UiStyle.TITLE)
+	_tracker_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(_tracker_title)
+	var journal := _diplo_action_button("?", &"")
+	journal.tooltip_text = "Перечитать начало главы"
+	journal.pressed.connect(func() -> void: show_story(_chronicle.get_title(), _chronicle.get_intro()))
+	head.add_child(journal)
+	col.add_child(head)
+	_tracker_goals = VBoxContainer.new()
+	_tracker_goals.add_theme_constant_override(&"separation", 0)
+	col.add_child(_tracker_goals)
+
+
+## Shows a scene: pages of [speaker, text]. The game keeps running. A scene
+## asked for while another is open waits for it to close.
+func show_story(title: String, lines: Array) -> void:
+	if _story_panel == null or lines.is_empty():
+		return
+	if _story_panel.visible:
+		_story_queue.append([title, lines])
+		return
+	_story_lines = lines
+	_story_page = 0
+	_story_title.text = title
+	_show_story_page()
+	_story_panel.visible = true
+
+
+func _show_story_page() -> void:
+	var line: Array = _story_lines[_story_page]
+	_story_speaker.text = line[0]
+	_story_text.text = line[1]
+	_story_next.text = "Далее" if _story_page < _story_lines.size() - 1 else "Закрыть"
+	_story_panel.reset_size()
+	var view := get_viewport().get_visible_rect().size
+	_story_panel.position = Vector2(view.x / 2.0 - _story_panel.size.x / 2.0, 70)
+
+
+func _story_advance() -> void:
+	_story_page += 1
+	if _story_page >= _story_lines.size():
+		_story_panel.visible = false
+		if not _story_queue.is_empty():
+			var next: Array = _story_queue.pop_front()
+			show_story(next[0], next[1])
+		return
+	_show_story_page()
+
+
+func is_story_open() -> bool:
+	return _story_panel != null and _story_panel.visible
+
+
+func get_story_text() -> String:
+	return "%s: %s" % [_story_speaker.text, _story_text.text] if is_story_open() else ""
+
+
+func advance_story() -> void:
+	if is_story_open():
+		_story_advance()
+
+
+func _refresh_tracker() -> void:
+	if _tracker == null or _chronicle == null:
+		return
+	_tracker_title.text = _chronicle.get_title()
+	for c in _tracker_goals.get_children():
+		c.queue_free()
+	for g: Array in _chronicle.get_goals():
+		var l := _diplo_label(("✔ " if g[1] else "• ") + g[0], 12, Color(0.55, 0.85, 0.45) if g[1] else UiStyle.TEXT)
+		_tracker_goals.add_child(l)
+	_tracker.visible = true   # after the last chapter it reads «Хроника завершена»
+	_tracker.reset_size()
+
+
+func get_tracker_lines() -> PackedStringArray:
+	var out := PackedStringArray()
+	if _chronicle == null:
+		return out
+	out.append(_chronicle.get_title())
+	for g: Array in _chronicle.get_goals():
+		out.append(("✔ " if g[1] else "• ") + g[0])
+	return out
+
+
+func _place_tracker() -> void:
+	if _tracker == null or _hero_bar == null:
+		return
+	var y := _hero_bar.position.y + (_hero_bar.size.y + 6.0 if _hero_bar.get_child_count() > 0 else 0.0)
+	_tracker.position = Vector2(6, y)
+
+
+# --- Controls window (F1) --------------------------------------------------------------
+
+var _controls_panel: PanelContainer
+var _controls_grid: GridContainer
+
+
+func toggle_controls() -> void:
+	if _controls_panel == null:
+		_build_controls()
+	_controls_panel.visible = not _controls_panel.visible
+	if _controls_panel.visible:
+		_fill_controls()
+
+
+func is_controls_open() -> bool:
+	return _controls_panel != null and _controls_panel.visible
+
+
+## Every control of the game as [section, key, action] rows (mouse rows
+## follow the chosen mouse scheme).
+func get_controls() -> Array:
+	var rows: Array = []
+	var lmb := _left_click_orders
+	rows.append(["Мышь", "ЛКМ", "выбрать; с выбранными юнитами — приказ" if lmb else "выбрать"])
+	rows.append(["Мышь", "ПКМ", "снять выбор" if lmb else "приказ: идти, атаковать, добывать, строить"])
+	rows.append(["Мышь", "Рамка ЛКМ", "выбрать группу"])
+	rows.append(["Мышь", "Shift + клик", "добавить к выбору или убрать"])
+	rows.append(["Мышь", "Двойной клик", "все такие же юниты на экране"])
+	rows.append(["Мышь", "F2", "сменить схему мыши (ПКМ-приказ ↔ ЛКМ-приказ)"])
+	rows.append(["Камера", "W A S D / стрелки", "двигать камеру"])
+	rows.append(["Камера", "Колесо мыши", "приблизить / отдалить"])
+	rows.append(["Камера", "Мини-карта", "ЛКМ — переместить камеру, ПКМ — приказ"])
+	rows.append(["Отряды", "Ctrl + 1–9", "запомнить отряд"])
+	rows.append(["Отряды", "1–9", "выбрать отряд; дважды — показать его"])
+	for c in UNIT_COMMANDS:
+		rows.append(["Приказы", c[2], c[3].to_lower()])
+	rows.append(["Приказы", "Буквы на кнопках", "у каждой кнопки свой хоткей (в углу кнопки)"])
+	rows.append(["Приказы", "Esc", "назад / отмена / снять выбор"])
+	rows.append(["Игра", "Пробел", "пауза"])
+	rows.append(["Игра", "F3", "дипломатия"])
+	rows.append(["Игра", "F10", "меню: сохранения, выход"])
+	rows.append(["Игра", "F5 / F9", "быстрое сохранение / загрузка"])
+	rows.append(["Игра", "F1", "это окно"])
+	return rows
+
+
+func _build_controls() -> void:
+	_controls_panel = PanelContainer.new()
+	_controls_panel.name = "Controls"
+	_controls_panel.add_theme_stylebox_override(&"panel", UiStyle.console_box())
+	_controls_panel.custom_minimum_size = Vector2(560, 0)
+	_controls_panel.visible = false
+	add_child(_controls_panel)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override(&"separation", 8)
+	_controls_panel.add_child(box)
+	var title := _diplo_label("Управление", 18, UiStyle.TEXT)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(title)
+	_controls_grid = GridContainer.new()
+	_controls_grid.columns = 2
+	_controls_grid.add_theme_constant_override(&"h_separation", 16)
+	_controls_grid.add_theme_constant_override(&"v_separation", 2)
+	box.add_child(_controls_grid)
+	var close := _diplo_action_button("Закрыть  [F1 / Esc]", &"")
+	close.pressed.connect(toggle_controls)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_child(close)
+	box.add_child(row)
+
+
+func _fill_controls() -> void:
+	for child in _controls_grid.get_children():
+		child.queue_free()
+	var section := ""
+	for r: Array in get_controls():
+		if r[0] != section:
+			section = r[0]
+			var head := _diplo_label(section, 13, UiStyle.TITLE)
+			_controls_grid.add_child(head)
+			_controls_grid.add_child(Control.new())
+		var key := _diplo_label(r[1], 12, UiStyle.HOTKEY)
+		key.custom_minimum_size.x = 150
+		_controls_grid.add_child(key)
+		_controls_grid.add_child(_diplo_label(r[2], 12, UiStyle.TEXT))
+	_controls_panel.reset_size()
+	var view := get_viewport().get_visible_rect().size
+	_controls_panel.position = Vector2(view.x / 2.0 - _controls_panel.size.x / 2.0, 50)
 
 
 func show_message(text: String) -> void:
@@ -1127,6 +1380,7 @@ func _process(delta: float) -> void:
 	if not get_tree().paused:
 		game_time += delta
 	_update_card_info()
+	_place_tracker()
 	_refresh_timer += delta
 	if _refresh_timer >= INFO_REFRESH_INTERVAL:
 		_refresh_timer = 0.0
@@ -1935,6 +2189,11 @@ func _build_menu() -> void:
 	var resume := _diplo_action_button("Вернуться в игру  [Esc]", &"")
 	resume.pressed.connect(toggle_menu)
 	bottom.add_child(resume)
+	var controls := _diplo_action_button("Управление  [F1]", &"")
+	controls.pressed.connect(func() -> void:
+		toggle_menu()
+		toggle_controls())
+	bottom.add_child(controls)
 	var restart := _diplo_action_button("Новая игра", &"")
 	restart.pressed.connect(func() -> void:
 		get_tree().paused = false

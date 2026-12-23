@@ -126,6 +126,18 @@ func _run() -> void:
 	_check(_hud.get_portrait() != null and _hud.get_health_text() == "50 / 50", "portrait and health of the selected worker (%s)" % _hud.get_health_text())
 	_check(_hud.get_stats_text().contains("Без груза"), "worker stats show the load (%s)" % _hud.get_stats_text())
 
+	# --- Controls live in their own window (F1), the screen stays clean ---------------------------
+	_check((_hud.get_node("%HintLabel") as Label).text == "F1 — управление", "the bottom hint is just «F1 — управление»")
+	_key(KEY_F1)
+	await process_frame
+	var rows := _hud.get_controls()
+	var keys := rows.map(func(r: Array) -> String: return r[1])
+	_check(_hud.is_controls_open() and keys.has("Ctrl + 1–9") and keys.has("F10") and keys.has("M") and keys.has("Пробел"),
+		"F1 opens «Управление» with mouse, camera, groups, orders and game keys (%d rows)" % rows.size())
+	_key(KEY_ESCAPE)
+	await process_frame
+	_check(not _hud.is_controls_open() and _selection.get_selected() == worker, "Esc closes it and keeps the selection")
+
 	# --- Build list via hotkeys --------------------------------------------------------------------
 	_key(KEY_B)
 	await process_frame

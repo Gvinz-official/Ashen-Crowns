@@ -12,6 +12,7 @@ const VERSION_TEXT := "Ashen Crowns · прототип · Godot 4.7"
 var _pages: Dictionary = {}          # name -> Control
 var _buttons: Dictionary = {}        # name -> Button
 var _difficulty_buttons: Dictionary = {}   # StringName -> Button
+var _story_buttons: Dictionary = {}   # bool -> Button
 var _rival_buttons: Dictionary = {}        # int -> Button
 var _load_rows: Dictionary = {}            # slot -> [Label, Button]
 var _volume_slider: HSlider
@@ -148,6 +149,13 @@ func _build_new_game(stack: VBoxContainer) -> void:
 			_refresh_new_game())
 		_rival_buttons[n] = b
 	page.add_child(rrow)
+	page.add_child(_label("Сюжет", 14, Color(0.9, 0.8, 0.55)))
+	var srow := HBoxContainer.new()
+	for on in [true, false]:
+		var b := _toggle("Хроника пепельных корон" if on else "Свободная игра", srow)
+		b.pressed.connect(_set_story.bind(on))
+		_story_buttons[on] = b
+	page.add_child(srow)
 	_button("Начать", page, &"start").pressed.connect(start_game)
 	_button("Назад  [Esc]", page, &"back_new").pressed.connect(func() -> void: show_page(&"main"))
 
@@ -292,6 +300,8 @@ func current_page() -> StringName:
 func _refresh_new_game() -> void:
 	for id: StringName in _difficulty_buttons:
 		(_difficulty_buttons[id] as Button).set_pressed_no_signal(id == GameSettings.difficulty)
+	for on: bool in _story_buttons:
+		(_story_buttons[on] as Button).set_pressed_no_signal(on == GameSettings.story)
 	for n: int in _rival_buttons:
 		(_rival_buttons[n] as Button).set_pressed_no_signal(n == GameSettings.rivals)
 	var d: Dictionary = GameSettings.DIFFICULTIES[GameSettings.difficulty]
@@ -326,8 +336,18 @@ func latest_slot() -> String:
 	return best
 
 
+func _set_story(on: bool) -> void:
+	GameSettings.story = on
+	_refresh_new_game()
+
+
+func get_story_button(on: bool) -> Button:
+	return _story_buttons[on]
+
+
 func start_game() -> void:
 	GameSettings.save_file()
+	GameSettings.story_pending = true
 	SaveGame.pending = {}
 	get_tree().change_scene_to_file(GAME_SCENE)
 

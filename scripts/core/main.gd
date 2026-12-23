@@ -190,6 +190,20 @@ func _ready() -> void:
 		SaveGame.restore_systems(self, load_data, restored)
 		_hud.show_message("Игра загружена")
 	_world.fog.update_now()
+	if GameSettings.story_pending:
+		GameSettings.story_pending = false
+		tell_story = GameSettings.story
+	var saved_story: Dictionary = load_data.get("state", {}).get("chronicle", {})
+	if not load_data.is_empty():
+		tell_story = not saved_story.is_empty()   # a save keeps its own choice
+	if tell_story:
+		chronicle = Chronicle.new()
+		chronicle.name = "Chronicle"
+		add_child(chronicle)
+		chronicle.setup(self)
+		if not saved_story.is_empty():
+			chronicle.restore(saved_story)
+		_hud.bind_chronicle(chronicle)
 	atmosphere = Atmosphere.new()
 	atmosphere.name = "Atmosphere"
 	add_child(atmosphere)
@@ -245,6 +259,11 @@ var progression: Progression
 @export var spawn_creeps: bool = true
 ## false: world events never start on their own (older test suites).
 @export var spawn_events: bool = true
+## «Хроника пепельных корон»: on for a new game started from the main menu
+## (GameSettings.story), off for tests and a directly launched scene.
+@export var tell_story: bool = false
+## The story, when told (docs/STORY.md).
+var chronicle: Chronicle
 ## A save to restore instead of a new game (SaveGame.capture format).
 var load_data: Dictionary = {}
 ## Random events, threats and requests (milestone 7.4).

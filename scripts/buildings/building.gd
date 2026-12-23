@@ -634,10 +634,12 @@ func remove_builder(worker: Node) -> void:
 func add_build_progress(seconds: float) -> bool:
 	if is_constructed or seconds <= 0.0:
 		return false
-	var before := build_progress
+	# The site gains the other 90% of its health as it rises. Health follows
+	# the progress (not per-frame increments, which rounded down to nothing
+	# and left new buildings at ~10%); damage taken on the way still counts.
+	var lost := maxi(_site_health_for(build_progress) - health, 0)
 	build_progress = minf(build_progress + seconds, data.build_time)
-	# The site gains the other 90% of its health as it rises.
-	health = mini(health + roundi(get_max_health() * 0.9 * (build_progress - before) / maxf(data.build_time, 0.01)), get_max_health())
+	health = clampi(_site_health_for(build_progress) - lost, 1, get_max_health())
 	if _hp_bar:
 		_hp_bar.queue_redraw()
 	if build_progress >= data.build_time:
@@ -645,6 +647,13 @@ func add_build_progress(seconds: float) -> bool:
 		return true
 	_apply_construction_look()
 	return false
+
+
+## Health of an undamaged construction site at `progress` seconds of labour:
+## 10% at the start, full when finished.
+func _site_health_for(progress: float) -> int:
+	var ratio := clampf(progress / maxf(data.build_time, 0.01), 0.0, 1.0)
+	return roundi(get_max_health() * (0.1 + 0.9 * ratio))
 
 
 func _finish_construction() -> void:

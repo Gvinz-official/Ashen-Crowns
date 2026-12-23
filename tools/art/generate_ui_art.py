@@ -53,12 +53,17 @@ def poi_icon():
 
 
 def console_frame():
-    size = 32
+    """48x48 9-slice, margins 10: iron rim, gold bevel, and a 28x28 centre of
+    dark planks that tiles seamlessly (UiStyle tiles it, so big windows get
+    an even wood surface instead of stretched blotches)."""
+    size, m = 48, 10
     img = Image.new("RGBA", (size, size))
     px = img.load()
-    wood = [rgb("#1d140d"), rgb("#24190f"), rgb("#2b1e13")]
+    wood = [rgb("#1b130c"), rgb("#21170e"), rgb("#271b11"), rgb("#2d2014")]
     iron = [rgb("#2a2826"), rgb("#45413b"), rgb("#5e5850")]
     gold = [rgb("#6e5326"), rgb("#b08a44"), rgb("#d8b86a")]
+    rng = random.Random(5)
+    grain = {}
     for y in range(size):
         for x in range(size):
             edge = min(x, y, size - 1 - x, size - 1 - y)
@@ -72,10 +77,24 @@ def console_frame():
                     c = iron[0]
             elif edge == 5:
                 c = gold[1]
-            elif edge == 6:
+            elif edge < m:
                 c = rgb("#0f0a07")
             else:
-                c = wood[(x // 3 + (y % 5 == 0)) % 3]
+                # planks 7 px tall (28 = 4 planks), seams dark, grain flecks;
+                # everything periodic over the 28 px centre
+                u, v = (x - m) % 28, (y - m) % 28
+                plank = v // 7
+                if v % 7 == 0:
+                    c = rgb("#120c07")
+                else:
+                    key = (u // 2, v)
+                    if key not in grain:
+                        grain[key] = rng.random()
+                    g = grain[key]
+                    base = 1 + (plank % 2)
+                    c = wood[base + 1] if g > 0.86 else (wood[base - 1] if g < 0.12 else wood[base])
+                    if v % 7 == 1:
+                        c = wood[min(3, base + 1)]
             px[x, y] = c + (255,)
     for (x, y) in ((3, 3), (size - 4, 3), (3, size - 4), (size - 4, size - 4)):
         px[x, y] = gold[2] + (255,)
