@@ -13,7 +13,7 @@ import random
 
 from PIL import Image
 
-from ac_iso import (LIT, SHADE, TOP, Iso, _h, _sub, flagstones, flat, overlay, stone, tone)
+from ac_iso import (save_fx, LIT, SHADE, TOP, Iso, _h, _sub, flagstones, flat, overlay, stone, tone)
 from ac_kit import OUT_ENV, OUT_UNITS, P, Raster, ramp, rgb, save, shadow_ellipse
 from generate_terrain_art import faceted_rock
 
@@ -261,6 +261,7 @@ def make_gold_mine(depleted=False):
     draw_hoist(c, peak[0] + STEP / 2, peak[1] + STEP / 2, peak[2], depleted)
     if not depleted:
         lantern(c, c.P(1.02, 1.97, 21))
+        c.mark("lamp", _sub(c.P(1.02, 1.97, 21), (0, -5)))
     draw_cart(c, 1.17, 2.55, depleted)
     if not depleted:   # glints on bright gold
         rng = random.Random(7)
@@ -274,6 +275,7 @@ def make_gold_mine(depleted=False):
     img = c.finish()
     name = "gold_mine_depleted" if depleted else "gold_mine"
     save(img, OUT_ENV / f"{name}.png")
+    save_fx(name, c.fx)
     return img
 
 

@@ -317,6 +317,7 @@ func die() -> void:
 	_bar.queue_redraw()
 	if world:
 		AudioManager.world(&"death", world, global_position)
+		SpellFx.dust(world.get_fx_layer(), global_position, 9.0)
 	_play_death()
 
 

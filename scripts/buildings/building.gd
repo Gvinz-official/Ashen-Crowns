@@ -665,6 +665,11 @@ func _finish_construction() -> void:
 	constructed.emit(self)
 
 
+## The sprite's offset when finished (construction shifts it while revealing).
+func get_sprite_base_offset(sprite: Sprite2D) -> Vector2:
+	return _sprite_offsets.get(sprite, sprite.offset)
+
+
 ## Stage sprite behind the main sprite, from <texture>_construction.png
 ## (two frames: staked foundation, timber framework with scaffolding).
 func _add_stage_sprite() -> void:

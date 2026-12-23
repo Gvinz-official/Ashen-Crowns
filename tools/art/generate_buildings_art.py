@@ -13,7 +13,7 @@ import random
 
 from PIL import Image
 
-from ac_iso import (GLASS, LIT, SHADE, TOP, Iso, _h, construction_sheet, door, flagstones, flat,
+from ac_iso import (lit_windows, save_fx, GLASS_WARM, GLASS, LIT, SHADE, TOP, Iso, _h, construction_sheet, door, flagstones, flat,
                     gable_roof_x, gable_roof_y, logs, overlay, planks, pyramid_roof, rubble_stone,
                     shingles, stone, thatch, timber, tone, window, arch_dark, _sub)
 from ac_kit import OUT_BUILD, P, Raster, ramp, rgb, save, shadow_ellipse
@@ -167,7 +167,9 @@ def crown_sprite():
 
 
 def glow(c, center, r, color, alpha=70):
-    """Soft additive-looking glow made of dithered translucent pixels."""
+    """Soft additive-looking glow made of dithered translucent pixels; also
+    marks a light for the game (lamp for gold, fire for ember)."""
+    c.mark("lamp" if tuple(color) == tuple(GOLD[4]) else "fire", center)
     x0, y0 = center
     for y in range(int(y0 - r), int(y0 + r) + 1):
         for x in range(int(x0 - r), int(x0 + r) + 1):
@@ -185,6 +187,7 @@ def chimney(c, x0, y0, s, z0, z1, seed):
           flat(rgb("#141010")), ao=False)
     # wisps of smoke
     top = c.P(x0 + s / 2, y0 + s / 2, z1 + 2)
+    c.mark("smoke", top)
     smoke = [(0, -6, 3.0), (3, -13, 3.6), (1, -21, 4.2)]
     for dx, dy, r in smoke:
         for yy in range(int(-r), int(r) + 1):
@@ -425,6 +428,7 @@ def build_altar():
            lambda s, t, la, lb: tone(BURG, 3 if 2 < s < la - 2 else 1) if 2 < s < la - 2 else GOLD[3])
     br, bp = brazier_sprite()
     c.paste(br, c.P(0.8, 0.8, 12), bp)
+    c.mark("fire", _sub(c.P(0.8, 0.8, 12), (0, bp[1] - br.height * 0.35)))
 
     def obs(shade):
         def f(s, t, la, lb):
@@ -448,6 +452,7 @@ def build_altar():
     for (bx, by) in ((2.2, 0.8), (0.8, 2.2), (2.2, 2.2)):
         br, bp = brazier_sprite()
         c.paste(br, c.P(bx, by, 12), bp)
+        c.mark("fire", _sub(c.P(bx, by, 12), (0, bp[1] - br.height * 0.35)))
     c.ground_shadow(2.8, 0.3, 2.8)
     return c, dict(footprint=(0.2, 0.2, 2.8, 2.8), roof=None)
 
@@ -584,6 +589,7 @@ def build_temple():
     for bx in (1.2, 2.0):
         br, bp = brazier_sprite()
         c.paste(br, c.P(bx, 2.85, 0), bp)
+        c.mark("fire", _sub(c.P(bx, 2.85, 0), (0, bp[1] - br.height * 0.35)))
     ash_banner(c, 0.35, 2.75, 8, 24)
     c.ground_shadow(x1, y0 + 0.1, y1)
     return c, dict(footprint=(0.2, 0.2, 2.8, 2.8), roof=("x", 40, 72), stone=BASALT)
@@ -642,9 +648,11 @@ def build_sanctum():
                 c.put(p[0] + dx, p[1] + dy, STONE[2] if d > 0.6 else EMBER[2 + (d < 0.3)])
     br, bp = brazier_sprite(big=True)
     c.paste(br, (p[0], p[1] + 2), bp)
+    c.mark("fire", _sub((p[0], p[1] + 2), (0, bp[1] - br.height * 0.35)))
     glow(c, (p[0], p[1] - 18), 16, EMBER[4], 70)
     br, bp = brazier_sprite()
     c.paste(br, c.P(0.55, 2.6, 0), bp)
+    c.mark("fire", _sub(c.P(0.55, 2.6, 0), (0, bp[1] - br.height * 0.35)))
     c.ground_shadow(x1, y0 + 0.1, y1)
     return c, dict(footprint=(0.15, 0.4, 2.85, 2.6), roof=("x", 26, 48), stone=BASALT)
 
@@ -665,7 +673,9 @@ BUILDINGS = [
 
 def build(name, fn, dims, stages=True):
     c, meta = fn()
-    save(c.finish(), OUT_BUILD / f"{name}.png")
+    img = c.finish()
+    save(img, OUT_BUILD / f"{name}.png")
+    save_fx(name, lit_windows(img, GLASS_WARM[2:4]) + c.fx)
     if stages:
         sheet = construction_sheet(*dims, meta["footprint"], c.walls, meta.get("roof"),
                                    seed=len(name), stone_r=meta.get("stone"))

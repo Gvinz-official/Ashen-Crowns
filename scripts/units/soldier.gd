@@ -254,6 +254,9 @@ func _strike() -> void:
 	elif world:
 		# Claws and fangs of the wild sound different from steel on steel.
 		AudioManager.world(&"creature_hit" if team == Unit.NEUTRAL_TEAM else &"sword_hit", world, target.global_position)
+		var toward := (global_position - target.global_position).normalized() * 4.0
+		SpellFx.sparks(world.get_fx_layer(), target.global_position + Vector2(0, -10) + toward,
+			Color(0.85, 0.25, 0.2) if team == Unit.NEUTRAL_TEAM else Color(1.0, 0.92, 0.65))
 	target.take_damage(get_attack_damage(), self)
 	if target != null and target.is_dead:
 		_on_target_lost()

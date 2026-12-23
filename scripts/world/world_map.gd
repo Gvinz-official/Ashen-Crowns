@@ -309,6 +309,7 @@ func destroy_building(building: Building, source: Unit = null) -> void:
 	if diplomacy != null and by_team == Unit.PLAYER_TEAM and diplomacy.get_faction(building.team) != null:
 		diplomacy.change_relation(building.team, -5.0, "Вы разрушаете их здания")
 	SpellFx.ring(_objects, building.global_position, 60.0, Color(0.85, 0.6, 0.35), 0.8)
+	SpellFx.dust(_objects, building.global_position, 40.0)
 	AudioManager.world(&"building_collapse", self, building.global_position)
 	var tween := building.create_tween().set_parallel()
 	tween.tween_property(building, "modulate", Color(0.35, 0.3, 0.28, 0.0), 0.9)

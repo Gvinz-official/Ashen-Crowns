@@ -22,6 +22,7 @@ SR = 44100
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT_SFX = os.path.join(ROOT, "assets", "audio", "sfx")
 OUT_MUSIC = os.path.join(ROOT, "assets", "audio", "music")
+OUT_AMB = os.path.join(ROOT, "assets", "audio", "ambience")
 RNG = np.random.default_rng(23)
 
 
@@ -496,6 +497,83 @@ def encode(samples, path, quality):
                        check=True)
 
 
+# ---------------------------------------------------------------------------
+# Ambience loops (atmosphere pass): quiet beds under the music, chosen by the
+# region and the time of day (scripts/world/atmosphere.gd).
+# ---------------------------------------------------------------------------
+AMB_SECONDS = 24.0
+
+
+def _loopify(x, fade_s=2.0):
+    """Crossfades the extra tail into the start: a seamless loop of len - fade."""
+    f = int(fade_s * SR)
+    out = x[:-f].copy()
+    ramp = np.linspace(0, 1, f)
+    out[:f] = out[:f] * ramp + x[-f:] * (1 - ramp)
+    return out
+
+
+def _wind(seconds, lo, hi, swell_hz, seed):
+    rng = np.random.default_rng(seed)
+    n = int(seconds * SR)
+    w = band(rng.standard_normal(n), lo, hi)
+    t = np.arange(n) / SR
+    swell = 0.55 + 0.45 * np.sin(2 * np.pi * swell_hz * t + 1.3) * np.sin(2 * np.pi * swell_hz * 0.37 * t)
+    return w * swell
+
+
+def amb_day():
+    total = AMB_SECONDS + 2.0
+    x = _wind(total, 120, 900, 0.09, 11) * 0.5
+    rng = np.random.default_rng(12)
+    for _ in range(14):                       # distant birds: short gliding chirps
+        start = rng.uniform(0.5, total - 2)
+        f0 = rng.uniform(2400, 3600)
+        for k in range(rng.integers(2, 5)):
+            fr = glide(f0, f0 * rng.uniform(1.15, 1.4), 0.07)
+            chirp = np.sin(2 * np.pi * np.cumsum(fr) / SR) * env_ad(len(fr), 0.005, 40)
+            at(x, chirp, start + k * 0.11, 0.18)
+    return _loopify(lowpass(x, 6000))
+
+
+def amb_night():
+    total = AMB_SECONDS + 2.0
+    x = _wind(total, 80, 500, 0.06, 21) * 0.3
+    rng = np.random.default_rng(22)
+    t_trill = np.arange(int(0.045 * SR)) / SR
+    for voice, (freq, gap) in enumerate(((4300, 0.9), (4700, 1.3), (3900, 1.7))):
+        tpos = rng.uniform(0, 0.5)
+        while tpos < total - 1:
+            for k in range(3):                # a cricket chirp: three fast pulses
+                pulse = np.sin(2 * np.pi * freq * t_trill) * np.sin(np.pi * t_trill / t_trill[-1]) ** 2
+                at(x, pulse, tpos + k * 0.06, 0.09)
+            tpos += gap * rng.uniform(0.8, 1.2)
+    return _loopify(x)
+
+
+def amb_ash():
+    total = AMB_SECONDS + 2.0
+    x = _wind(total, 60, 380, 0.05, 31) * 0.9          # low howling wind
+    x += _wind(total, 500, 1400, 0.11, 32) * 0.15
+    rng = np.random.default_rng(33)
+    for _ in range(70):                                  # embers crackling
+        n = int(rng.uniform(0.004, 0.012) * SR)
+        crack = highpass(rng.standard_normal(n), 2000) * env_ad(n, 0.0005, 300)
+        at(x, crack, rng.uniform(0.2, total - 0.2), rng.uniform(0.15, 0.4))
+    return _loopify(x)
+
+
+AMBIENCE = {"amb_day": amb_day, "amb_night": amb_night, "amb_ash": amb_ash}
+
+
+def main_ambience():
+    os.makedirs(OUT_AMB, exist_ok=True)
+    for name, fn in AMBIENCE.items():
+        x = normalize(highpass(fn(), 40), 0.6)
+        encode(x, os.path.join(OUT_AMB, name + ".ogg"), 2)
+        print("amb   %-18s %.1f s" % (name, len(x) / SR))
+
+
 def main():
     if shutil.which("ffmpeg") is None:
         raise SystemExit("ffmpeg is needed to encode Ogg Vorbis")
@@ -510,6 +588,7 @@ def main():
         x = highpass(np.concatenate([x, x]), 30)[len(x):]   # filtered as a loop: no seam
         encode(x, os.path.join(OUT_MUSIC, name + ".ogg"), 2)
         print("music %-18s %.1f s" % (name, len(x) / SR))
+    main_ambience()
 
 
 if __name__ == "__main__":

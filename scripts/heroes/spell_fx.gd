@@ -3,8 +3,14 @@ extends Node2D
 ## Short procedural spell effects in the world (stage Э4): an expanding
 ## ring, a bolt between two points, a falling star, a rising column of
 ## light. Pixel-sized lines and squares, no textures; they free themselves.
+## Atmosphere pass: spells cast a fading PointLight2D (bright at night),
+## melee hits throw sparks, the fallen raise a puff of dust.
 
-enum Kind { RING, BOLT, STAR, PILLAR }
+enum Kind { RING, BOLT, STAR, PILLAR, SPARKS, DUST }
+
+const LIGHT_TEXTURE := preload("res://assets/sprites/fx/light_soft.png")
+## Light radius (texture scale) per kind; kinds without a light are absent.
+const LIGHT_SCALE := {Kind.RING: 1.4, Kind.BOLT: 0.7, Kind.STAR: 1.0, Kind.PILLAR: 1.2}
 
 var kind: Kind = Kind.RING
 var color: Color = Color.WHITE
@@ -13,6 +19,8 @@ var from: Vector2
 var to: Vector2
 var seconds: float = 0.5
 var _t: float = 0.0
+var _light: PointLight2D
+var _seed: int = 0
 
 
 static func _make(parent: Node, k: Kind, pos: Vector2, c: Color, secs: float) -> SpellFx:
@@ -22,9 +30,34 @@ static func _make(parent: Node, k: Kind, pos: Vector2, c: Color, secs: float) ->
 	fx.seconds = secs
 	fx.position = pos
 	fx.z_index = 25
+	fx._seed = randi()
+	if LIGHT_SCALE.has(k):
+		fx._light = PointLight2D.new()
+		fx._light.texture = LIGHT_TEXTURE
+		fx._light.texture_scale = LIGHT_SCALE[k]
+		fx._light.color = c
+		fx._light.energy = 1.3
+		fx.add_child(fx._light)
 	if parent != null:
 		parent.add_child(fx)
 	return fx
+
+
+## Sparks flying off a melee hit.
+static func sparks(parent: Node, pos: Vector2, c: Color = Color(1.0, 0.9, 0.6)) -> SpellFx:
+	return _make(parent, Kind.SPARKS, pos, c, 0.22)
+
+
+## A puff of dust where someone fell or a wall collapsed.
+static func dust(parent: Node, pos: Vector2, size: float = 10.0) -> SpellFx:
+	var fx := _make(parent, Kind.DUST, pos, Color(0.62, 0.56, 0.48), 0.6)
+	fx.radius = size
+	fx.z_index = 0
+	return fx
+
+
+func get_light() -> PointLight2D:
+	return _light
 
 
 ## A flat ring that grows to `r` and fades (auras, war cries, level-ups).
@@ -57,6 +90,13 @@ func _process(delta: float) -> void:
 	if _t >= seconds:
 		queue_free()
 		return
+	if _light:
+		var k := _t / seconds
+		_light.energy = 1.3 * (1.0 - k * k)
+		if kind == Kind.BOLT:
+			_light.position = from.lerp(to, minf(k * 1.4, 1.0))
+		elif kind == Kind.STAR:
+			_light.position = Vector2(lerpf(-40.0, 0.0, minf(k / 0.6, 1.0)), lerpf(-150.0, -6.0, minf(k / 0.6, 1.0)))
 	queue_redraw()
 
 
@@ -89,6 +129,22 @@ func _draw() -> void:
 			draw_rect(Rect2(-w / 2, -h, w, h), Color(color, c.a * 0.5))
 			draw_rect(Rect2(-w / 4, -h, w / 2, h), Color(1, 1, 0.9, c.a * 0.6))
 			_ellipse(14.0 + 10.0 * k, c, 1.5)
+		Kind.SPARKS:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = _seed
+			for i in 6:
+				var a := rng.randf_range(-PI, 0.2)
+				var d := Vector2(cos(a), sin(a))
+				var r0 := 2.0 + 9.0 * k
+				draw_line(d * r0, d * (r0 + 3.0 - 2.0 * k), c, 1.0)
+		Kind.DUST:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = _seed
+			for i in 7:
+				var a := TAU * i / 7.0 + rng.randf() * 0.5
+				var d := Vector2(cos(a), sin(a) * 0.45) * radius * (0.3 + 0.9 * k)
+				var s := 2.0 + 3.0 * (1.0 - k)
+				draw_rect(Rect2(d + Vector2(-s / 2, -s / 2 - 4.0 * k), Vector2(s, s)), Color(c, 0.55 * (1.0 - k)))
 
 
 func _ellipse(r: float, c: Color, width: float) -> void:

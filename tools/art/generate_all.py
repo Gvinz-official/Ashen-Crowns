@@ -16,10 +16,11 @@ import generate_creatures_art
 import generate_buildings_art
 import generate_world_art
 import generate_icons_art
+import generate_fx_art
 import generate_ui_art   # last: the menu backdrop reuses the Town Hall
 
 STEPS = [generate_terrain_art, generate_units_art, generate_heroes_art, generate_creatures_art,
-         generate_buildings_art, generate_world_art, generate_icons_art, generate_ui_art]
+         generate_buildings_art, generate_world_art, generate_icons_art, generate_fx_art, generate_ui_art]
 
 if __name__ == "__main__":
     t0 = time.time()

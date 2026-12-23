@@ -48,6 +48,8 @@ const START_MINE_GOLD := 9000
 @onready var _placer: BuildPlacer = $BuildPlacer
 
 var _town_hall: Building
+## Light and atmosphere: day and night, lights, smoke, weather, shaders.
+var atmosphere: Atmosphere
 
 
 func _ready() -> void:
@@ -188,6 +190,11 @@ func _ready() -> void:
 		SaveGame.restore_systems(self, load_data, restored)
 		_hud.show_message("Игра загружена")
 	_world.fog.update_now()
+	atmosphere = Atmosphere.new()
+	atmosphere.name = "Atmosphere"
+	add_child(atmosphere)
+	move_child(atmosphere, _hud.get_index())   # its screen grade stays under the HUD
+	atmosphere.setup(_world, _camera, _hud)
 	AudioManager.music(&"game")
 
 

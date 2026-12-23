@@ -2,7 +2,8 @@ extends SceneTree
 ## Dev tool: runs the main scene (with rendering), optionally sends every
 ## worker to work, fast-forwards and saves a screenshot.
 ##   godot --path . --script res://tools/capture_screenshot.gd -- \
-##       <out.png> [zoom=2] [seconds=0] [focus_dx=0] [focus_dy=0] [busy=0] [select=worker]
+##       <out.png> [zoom=2] [seconds=0] [focus_dx=0] [focus_dy=0] [busy=0] [select=worker] [time_of_day]
+## time_of_day: 0..1 fraction of the day (0.3 noon, 0.58 dusk, 0.8 night); default: the game clock.
 ## focus_dx/dy are cell offsets from the map centre. busy=1 sends workers to
 ## the gold mine and the nearest trees before fast-forwarding. select:
 ## worker | soldiers | all | hall | none — what is selected for the shot;
@@ -33,6 +34,7 @@ func _run() -> void:
 	var focus := Vector2i(int(args[3]) if args.size() > 3 else 0, int(args[4]) if args.size() > 4 else 0)
 	var busy := args.size() > 5 and args[5] == "1"
 	var select: String = args[6] if args.size() > 6 else "worker"
+	var time_of_day := float(args[7]) if args.size() > 7 else -1.0
 
 	if select.begins_with("title"):   # the main menu: title, or title:new / title:settings
 		GameSettings.path = "user://screenshot_settings.cfg"
@@ -170,6 +172,8 @@ func _run() -> void:
 						selection.select(camp.get_alive()[0])
 	camera.global_position = camera.clamp_to_bounds(world.cell_to_world(world.get_center_cell() + focus))
 	camera.step_zoom(zoom - roundi(camera.get_target_zoom()), Vector2(640, 360))
+	if time_of_day >= 0.0 and main.atmosphere:
+		main.atmosphere.forced_time_of_day = time_of_day
 	await create_timer(1.0).timeout
 	await RenderingServer.frame_post_draw
 	root.get_viewport().get_texture().get_image().save_png(out)
