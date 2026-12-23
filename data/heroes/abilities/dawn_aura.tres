@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="AbilityData" format=3]
+
+[ext_resource type="Script" path="res://scripts/heroes/ability_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui/abilities/dawn_aura.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Сияние рассвета"
+description = "Аура: свои бойцы в радиусе {radius} восстанавливают {amount} здоровья в секунду.
+Действует постоянно."
+hotkey = "V"
+icon = ExtResource("2_icon")
+target = 4
+effect = 7
+amount = Array[float]([1.0, 2.0, 3.0])
+duration = Array[float]([0.0, 0.0, 0.0])
+mana_cost = Array[int]([0, 0, 0])
+cooldown = 0.0
+radius = 200.0
+color = Color(1, 0.9, 0.55, 1)

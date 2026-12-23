@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="AbilityData" format=3]
+
+[ext_resource type="Script" path="res://scripts/heroes/ability_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui/abilities/last_stand.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Последний рубеж"
+description = "Ультимативная способность (уровень героя 6).
+На {duration} с рыцарь получает на {amount}% меньше урона и бьёт на {amount}% сильнее.
+Мана {mana} · перезарядка {cooldown} с."
+hotkey = "U"
+icon = ExtResource("2_icon")
+target = 3
+effect = 4
+ultimate = true
+amount = Array[float]([50.0])
+duration = Array[float]([15.0])
+mana_cost = Array[int]([150])
+cooldown = 120.0
+color = Color(1, 0.55, 0.2, 1)

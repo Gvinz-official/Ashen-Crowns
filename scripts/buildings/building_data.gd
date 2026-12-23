@@ -37,6 +37,8 @@ extends Resource
 @export_group("Training")
 ## Unit scenes this building can train (e.g. the Town Hall trains workers).
 @export var trains: Array[PackedScene] = []
+## The altar: revives fallen heroes of its team (stage Э4).
+@export var revives_heroes: bool = false
 
 @export_group("Production")
 ## Resource produced by workers assigned here (producers only).

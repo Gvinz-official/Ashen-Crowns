@@ -12,6 +12,12 @@ extends CanvasLayer
 ## The card shows what the selection can do: unit orders (move, stop,
 ## hold, attack, gather, return cargo, build -> building list), a
 ## building's training and research, or "cancel" for a construction site.
+##
+## Heroes (stage Э4): the card adds "learn abilities" (O) and the four
+## abilities on the bottom row; the panel shows level, mana and experience;
+## the altar card hires heroes and revives the fallen. Portraits of the
+## player's heroes stand in the top-left corner (click selects, double
+## click centres the camera).
 
 ## The player picked catalog entry `index` in the build list.
 signal build_requested(index: int)
@@ -28,6 +34,13 @@ signal research_requested(building: Building, tech: TechData)
 signal cancel_research_requested(building: Building)
 ## A click on a unit icon in the group grid: select these instead.
 signal select_requested(nodes: Array[Node2D])
+## Hero abilities (stage Э4).
+signal learn_requested(hero: Hero, ability: AbilityData)
+signal cast_requested(hero: Hero, ability: AbilityData)
+signal revive_requested(building: Building, hero: Hero)
+signal cancel_revive_requested(building: Building)
+## Double click on a hero portrait in the top-left corner.
+signal hero_focus_requested(hero: Hero)
 
 const ICON_DIR := "res://assets/ui/commands/%s.png"
 ## Unit orders: [id, icon, hotkey, title, description, slot].
@@ -42,6 +55,12 @@ const UNIT_COMMANDS := [
 ]
 ## Slot of "back" / "cancel" on the card (bottom right).
 const LAST_SLOT := 11
+## Hero card: "learn abilities" and the four abilities (bottom row).
+const LEARN_SLOT := 7
+const ABILITY_SLOTS: Array[int] = [8, 9, 10, 11]
+const HERO_ICON_SIZE := Vector2(44, 44)
+const MANA_COLOR := Color(0.35, 0.55, 1.0)
+const XP_COLOR := Color(0.75, 0.55, 0.95)
 const GROUP_ICONS := 27
 const GROUP_ICON_SIZE := Vector2(38, 38)
 
@@ -93,6 +112,24 @@ var _cancel_build_button: Button
 var _queue_buttons: Array[Button] = []
 var _group_buttons: Array[Button] = []
 var _group_units: Array[Node2D] = []
+# Heroes.
+var _card_hero: Hero
+var _learn_open: bool = false
+var _learn_button: Button
+var _ability_buttons: Array[Button] = []
+var _learn_buttons: Array[Button] = []
+var _revive_buttons: Array[Button] = []
+var _revive_heroes: Array[Hero] = []
+var _revive_altar: Building
+var _mana_row: HBoxContainer
+var _mana_bar: ProgressBar
+var _mana_label: Label
+var _xp_row: HBoxContainer
+var _xp_bar: ProgressBar
+var _xp_label: Label
+var _hero_bar: VBoxContainer
+var _hero_bar_buttons: Array[Button] = []
+var _hero_bar_heroes: Array[Hero] = []
 static var _icon_cache: Dictionary = {}
 
 @onready var _resource_bar: HBoxContainer = %ResourceBar
@@ -134,13 +171,17 @@ func _ready() -> void:
 	_group_grid.get_parent().move_child(_group_grid, 0)
 	_build_card_buttons()
 	_build_centre_buttons()
+	_build_hero_widgets()
 	_refresh_info()
 	_refresh_selection()
 
 
 ## Card buttons that are not on the card live outside the tree: free them.
 func _exit_tree() -> void:
-	var pool: Array[Button] = [_back_button, _cancel_button, _cancel_build_button]
+	var pool: Array[Button] = [_back_button, _cancel_button, _cancel_build_button, _learn_button]
+	pool.append_array(_ability_buttons)
+	pool.append_array(_learn_buttons)
+	pool.append_array(_revive_buttons)
 	pool.append_array(_orders.values())
 	pool.append_array(_build_buttons)
 	pool.append_array(_train_buttons)
@@ -280,16 +321,16 @@ func set_attack_armed(armed: bool) -> void:
 
 
 ## Shows how to finish a targeted order (Q, M, G); empty mode hides it.
-func set_target_mode(mode: StringName) -> void:
+func set_target_mode(mode: StringName, hint: String = "") -> void:
 	var texts := {
 		&"attack_move": "Атака с движением: щёлкните по земле или врагу",
 		&"move": "Идти: щёлкните по земле",
 		&"gather": "Добывать: щёлкните по шахте или дереву",
 	}
-	if texts.has(mode):
+	if texts.has(mode) or hint != "":
 		if _toast_tween:
 			_toast_tween.kill()
-		_toast.text = texts[mode] + "  ·  Esc — отмена"
+		_toast.text = (hint if hint != "" else texts[mode]) + "  ·  Esc — отмена"
 		_toast.modulate.a = 1.0
 		_toast.visible = true
 	else:
@@ -327,6 +368,7 @@ func _open_build_list() -> void:
 
 func close_build_list() -> void:
 	_build_open = false
+	_learn_open = false
 	_refresh_card()
 
 
@@ -502,11 +544,15 @@ func _card_layout() -> Dictionary:
 			return layout
 		if building == _trainer:
 			var slot := 0
-			for b in _train_buttons:
+			for i in _train_buttons.size():
+				if not _hero_taken(_trainer.data.trains[i]):
+					layout[slot] = _train_buttons[i]
+					slot += 1
+			if slot > 0 or not _revive_buttons.is_empty():
+				slot = CommandCard.COLUMNS
+			for b in _revive_buttons:
 				layout[slot] = b
 				slot += 1
-			if slot > 0:
-				slot = CommandCard.COLUMNS
 			for i in _research_buttons.size():
 				if slot >= LAST_SLOT:
 					break
@@ -525,6 +571,11 @@ func _card_layout() -> Dictionary:
 			layout[i] = _build_buttons[i]
 		layout[LAST_SLOT] = _back_button
 		return layout
+	if _card_hero != null and _learn_open:
+		for i in _learn_buttons.size():
+			layout[i] = _learn_buttons[i]
+		layout[LAST_SLOT] = _back_button
+		return layout
 	for c in UNIT_COMMANDS:
 		var id: StringName = c[0]
 		var needs_soldiers := id == &"hold" or id == &"attack_move"
@@ -532,25 +583,44 @@ func _card_layout() -> Dictionary:
 		if (needs_soldiers and not soldiers) or (needs_workers and not workers):
 			continue
 		layout[c[5]] = _orders[id]
+	if _card_hero != null:
+		layout[LEARN_SLOT] = _learn_button
+		for i in _ability_buttons.size():
+			layout[ABILITY_SLOTS[i]] = _ability_buttons[i]
 	return layout
+
+
+## A hero type the player already has (alive or fallen): its hire button
+## leaves the altar card, a revive button replaces it while it is dead.
+func _hero_taken(scene: PackedScene) -> bool:
+	var unit := Building.unit_data_of(scene)
+	if not unit is HeroData or _world == null:
+		return false
+	return _world.get_heroes(_trainer.team).any(func(h: Hero) -> bool: return h.data == unit)
 
 
 func _refresh_card() -> void:
 	if _card == null:
 		return
 	_refresh_trainer()
+	_refresh_revive_buttons()
+	_refresh_hero_card()
 	_card.show_buttons(_card_layout())
 	if _own_workers_selected():
 		var carrying := _own_units().any(func(u: Unit) -> bool: return u is Worker and (u as Worker).carried_amount > 0)
 		_orders[&"return"].disabled = not carrying
 	if _trainer != null:
 		_refresh_production_buttons()
+	if _card_hero != null:
+		_update_hero_buttons()
 
 
 func _on_cancel_pressed() -> void:
 	if not is_instance_valid(_trainer):
 		return
-	if _trainer.research != null:
+	if _trainer.reviving != null:
+		cancel_revive_requested.emit(_trainer)
+	elif _trainer.research != null:
 		cancel_research_requested.emit(_trainer)
 	elif not _trainer.queue.is_empty():
 		cancel_training_requested.emit(_trainer, _trainer.queue.size() - 1)
@@ -610,9 +680,17 @@ func _refresh_production_buttons() -> void:
 		_research_buttons[i].disabled = error != ""
 		_research_buttons[i].tooltip_text = "%s\n%s  ·  %.0f с\n%s" % [_title(tech.display_name, tech.hotkey),
 			_format_cost(tech.cost), tech.research_time, tech.description] + ("" if error == "" else "\n" + error)
-	var can_cancel := _trainer.research != null or not _trainer.queue.is_empty()
+	for i in _revive_buttons.size():
+		var hero := _revive_heroes[i]
+		var error := _trainer.get_revive_error(hero)
+		_revive_buttons[i].disabled = error != ""
+		_revive_buttons[i].tooltip_text = "Воскресить: %s  [%s]\n%s  ·  %s  ·  %.0f с" % [hero.get_display_name(),
+			hero.data.hotkey.to_upper(), hero.get_title(), _format_cost(Building.get_revive_cost(hero)),
+			Building.get_revive_time(hero)] + ("" if error == "" else "\n" + error)
+	var can_cancel := _trainer.research != null or not _trainer.queue.is_empty() or _trainer.reviving != null
 	_cancel_button.disabled = not can_cancel
-	_cancel_button.tooltip_text = "Отмена  [Esc]\n" + ("Отменить исследование (ресурсы вернутся)" if _trainer.research != null
+	_cancel_button.tooltip_text = "Отмена  [Esc]\n" + ("Отменить воскрешение (золото вернётся)" if _trainer.reviving != null
+		else "Отменить исследование (ресурсы вернутся)" if _trainer.research != null
 		else "Отменить последний юнит в очереди (ресурсы вернутся)")
 
 
@@ -628,6 +706,8 @@ func _refresh_selection() -> void:
 		_portrait_slot.visible = false
 		_details.visible = false
 		_group_grid.visible = false
+		_mana_row.visible = false
+		_xp_row.visible = false
 		return
 	if _selection.size() == 1:
 		_show_single(_selection[0])
@@ -650,7 +730,9 @@ func _show_single(node: Node2D) -> void:
 		var unit := node as Unit
 		_set_bar(unit.health, unit.get_max_health(), "%d / %d" % [unit.health, unit.get_max_health()])
 		_stats_label.visible = true
-		if unit is Worker:
+		if unit is Hero:
+			_show_hero_details(unit as Hero)
+		elif unit is Worker:
 			var w := unit as Worker
 			_stats_label.text = ("Несёт: %d %s" % [w.carried_amount, ResourceType.GENITIVE_NAMES[w.carried_type]]
 				if w.carried_amount > 0 else "Без груза") + "  ·  ноша %d" % w.get_carry_capacity()
@@ -663,6 +745,9 @@ func _show_single(node: Node2D) -> void:
 	elif node is Building and not (node as Building).is_constructed:
 		var b := node as Building
 		_set_bar(roundi(b.get_build_ratio() * 100), 100, "Стройка %d%%" % roundi(b.get_build_ratio() * 100))
+	if not node is Hero:
+		_mana_row.visible = false
+		_xp_row.visible = false
 	_refresh_production_panel()
 
 
@@ -702,6 +787,15 @@ func _refresh_production_panel() -> void:
 	var researches := _trainer.can_research()
 	_research_label.visible = researches
 	_research_progress.visible = researches and _trainer.research != null
+	if _trainer.can_revive() and (_trainer.reviving != null or not _revive_heroes.is_empty()):
+		_research_label.visible = true
+		_research_progress.visible = _trainer.reviving != null
+		if _trainer.reviving != null:
+			_research_label.text = "Воскрешение: %s" % _trainer.reviving.get_display_name()
+			_research_progress.value = _trainer.get_revive_ratio()
+		else:
+			_research_label.text = "Павший герой ждёт воскрешения"
+		return
 	if researches:
 		if _trainer.research:
 			_research_label.text = "Исследование: %s" % _trainer.research.display_name
@@ -715,6 +809,8 @@ func _refresh_production_panel() -> void:
 
 
 func _show_group() -> void:
+	_mana_row.visible = false
+	_xp_row.visible = false
 	_portrait_slot.visible = false
 	_production.visible = false
 	_health_row.visible = false
@@ -850,6 +946,7 @@ func _process(delta: float) -> void:
 		_refresh_selection()
 		_refresh_build_buttons()
 		_refresh_era()
+		_refresh_hero_bar()
 
 
 func _refresh_info() -> void:
@@ -889,3 +986,266 @@ func _make_box(icon: Texture2D, tooltip: String) -> PanelContainer:
 	box.set_meta(&"amount", amount)
 	_resource_bar.add_child(box)
 	return box
+
+
+# --- Heroes (stage Э4) -------------------------------------------------------------------
+
+func _build_hero_widgets() -> void:
+	_learn_button = _card_button(load(ICON_DIR % "learn"), "O")
+	_learn_button.pressed.connect(_open_learn)
+	var mana := _make_bar_row(MANA_COLOR)
+	_mana_row = mana[0]
+	_mana_bar = mana[1]
+	_mana_label = mana[2]
+	var xp := _make_bar_row(XP_COLOR)
+	_xp_row = xp[0]
+	_xp_bar = xp[1]
+	_xp_label = xp[2]
+	_xp_bar.custom_minimum_size.y = 6
+	_hero_bar = VBoxContainer.new()
+	_hero_bar.name = "HeroBar"
+	_hero_bar.position = Vector2(6, 38)
+	_hero_bar.add_theme_constant_override(&"separation", 4)
+	add_child(_hero_bar)
+
+
+## [row, bar, label] inserted under the health row.
+func _make_bar_row(color: Color) -> Array:
+	var row := HBoxContainer.new()
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(180, 8)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.max_value = 1.0
+	bar.show_percentage = false
+	UiStyle.style_bar(bar, color)
+	var label := Label.new()
+	label.add_theme_color_override(&"font_color", Color(0.85, 0.8, 0.7))
+	label.add_theme_font_size_override(&"font_size", 11)
+	row.add_child(bar)
+	row.add_child(label)
+	row.visible = false
+	_details.add_child(row)
+	_details.move_child(row, _health_row.get_index() + 1 + (1 if _mana_row != null else 0))
+	return [row, bar, label]
+
+
+func _show_hero_details(hero: Hero) -> void:
+	_unit_name.text = "%s — %s" % [hero.get_display_name(), hero.get_title()]
+	_stats_label.text = "Урон %d  ·  Броня %d  ·  %s" % [hero.get_attack_damage(), hero.get_armor(),
+		hero.hero_data().attribute]
+	if hero.skill_points > 0 and hero.team == Unit.PLAYER_TEAM:
+		_stats_label.text += "  ·  очков навыков: %d" % hero.skill_points
+	_mana_row.visible = true
+	_mana_bar.value = hero.mana / maxf(hero.get_max_mana(), 1.0)
+	_mana_label.text = "%d / %d" % [floori(hero.mana), hero.get_max_mana()]
+	_xp_row.visible = true
+	_xp_bar.value = hero.get_xp_ratio()
+	_xp_label.text = "Опыт %s" % hero.get_xp_text()
+
+
+## The hero whose abilities are on the card: the first own living hero of
+## the selection (not when workers are selected: their card wins).
+func _selected_hero() -> Hero:
+	if _own_workers_selected():
+		return null
+	for u in _own_units():
+		if u is Hero:
+			return u
+	return null
+
+
+## Rebuilds the ability and learn buttons when the shown hero changes.
+func _refresh_hero_card() -> void:
+	var hero := _selected_hero()
+	if hero != _card_hero:
+		_card_hero = hero
+		_learn_open = false
+		_card.show_buttons({})
+		for b in _ability_buttons + _learn_buttons:
+			b.queue_free()
+		_ability_buttons.clear()
+		_learn_buttons.clear()
+		if hero != null:
+			for ability in hero.get_abilities():
+				var cast := _card_button(ability.icon, ability.hotkey)
+				cast.pressed.connect(_on_ability_pressed.bind(ability))
+				_ability_buttons.append(cast)
+				var learn := _card_button(ability.icon, ability.hotkey)
+				learn.pressed.connect(func() -> void:
+					if is_instance_valid(_card_hero):
+						learn_requested.emit(_card_hero, ability))
+				_learn_buttons.append(learn)
+	if _learn_open and (_card_hero == null or _card_hero.skill_points <= 0):
+		_learn_open = false
+
+
+func _open_learn() -> void:
+	if _card_hero != null and _card_hero.skill_points > 0:
+		_learn_open = true
+		_refresh_card()
+
+
+func _on_ability_pressed(ability: AbilityData) -> void:
+	if not is_instance_valid(_card_hero):
+		return
+	if ability.is_passive():
+		show_message("%s действует постоянно" % ability.display_name)
+	else:
+		cast_requested.emit(_card_hero, ability)
+
+
+func _update_hero_buttons() -> void:
+	var hero := _card_hero
+	_learn_button.disabled = hero.skill_points <= 0
+	CommandCard.set_badge(_learn_button, str(hero.skill_points) if hero.skill_points > 0 else "")
+	_learn_button.tooltip_text = "Изучить способности  [O]\nОчков навыков: %d" % hero.skill_points + (""
+		if hero.skill_points > 0 else "\nНет очков навыков — герой получит очко с новым уровнем")
+	var abilities := hero.get_abilities()
+	for i in _ability_buttons.size():
+		var ability := abilities[i]
+		var lvl := hero.ability_level(ability)
+		var b := _ability_buttons[i]
+		b.disabled = lvl == 0
+		CommandCard.set_badge(b, str(lvl) if lvl > 0 else "")
+		var cd := hero.get_cooldown(ability)
+		CommandCard.set_cooldown(b, cd / maxf(ability.cooldown, 0.01), cd)
+		var low_mana := lvl > 0 and not ability.is_passive() and hero.mana < ability.get_mana_cost(lvl)
+		b.self_modulate = Color(0.55, 0.65, 1.0) if low_mana else Color.WHITE
+		b.tooltip_text = "%s%s\n%s" % [_title(ability.display_name, ability.hotkey),
+			"  ·  уровень %d" % lvl if lvl > 0 else "", ability.describe(lvl)] + (
+			"\nНе изучена — нажмите O" if lvl == 0 else "\nНе хватает маны" if low_mana else "")
+		var learn := _learn_buttons[i]
+		var error := hero.get_learn_error(ability)
+		learn.disabled = error != ""
+		CommandCard.set_badge(learn, "%d/%d" % [lvl, ability.max_level()])
+		learn.tooltip_text = "Изучить: %s  [%s]\nуровень %d из %d\n%s" % [ability.display_name,
+			ability.hotkey.to_upper(), lvl + 1, ability.max_level(), ability.describe(lvl + 1)] + (
+			"" if error == "" else "\n" + error)
+
+
+## The altar's revive buttons follow the list of fallen heroes.
+func _refresh_revive_buttons() -> void:
+	var fallen: Array[Hero] = []
+	if _trainer != null and _trainer.can_revive():
+		fallen = _trainer.get_fallen_heroes()
+	if fallen == _revive_heroes and _trainer == _revive_altar:
+		return
+	_revive_altar = _trainer
+	_card.show_buttons({})
+	for b in _revive_buttons:
+		b.queue_free()
+	_revive_buttons.clear()
+	_revive_heroes = fallen
+	for hero in fallen:
+		var b := _card_button(portrait_of(hero), hero.data.hotkey)
+		var altar := _trainer
+		b.pressed.connect(func() -> void: revive_requested.emit(altar, hero))
+		_revive_buttons.append(b)
+
+
+## Portraits of the player's heroes in the top-left corner.
+func _refresh_hero_bar() -> void:
+	if _world == null:
+		return
+	var heroes := _world.get_heroes(Unit.PLAYER_TEAM)
+	while _hero_bar_buttons.size() < heroes.size():
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = HERO_ICON_SIZE
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		UiStyle.style_button(b)
+		for k in 2:
+			var bar := ProgressBar.new()
+			bar.name = "Health" if k == 0 else "Mana"
+			bar.max_value = 1.0
+			bar.show_percentage = false
+			bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+			bar.offset_left = 3
+			bar.offset_right = -3
+			bar.offset_top = -10 + k * 4
+			bar.offset_bottom = -7 + k * 4
+			UiStyle.style_bar(bar, UiStyle.health_color(1.0) if k == 0 else MANA_COLOR)
+			b.add_child(bar)
+		var level := Label.new()
+		level.name = "Level"
+		level.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		level.position = Vector2(3, 0)
+		level.add_theme_font_size_override(&"font_size", 11)
+		level.add_theme_color_override(&"font_color", Color(1.0, 0.9, 0.55))
+		level.add_theme_color_override(&"font_outline_color", Color(0.05, 0.03, 0.02))
+		level.add_theme_constant_override(&"outline_size", 4)
+		b.add_child(level)
+		var index := _hero_bar_buttons.size()
+		b.gui_input.connect(func(event: InputEvent) -> void: _on_hero_icon_input(index, event))
+		_hero_bar.add_child(b)
+		_hero_bar_buttons.append(b)
+	_hero_bar_heroes = heroes
+	for i in _hero_bar_buttons.size():
+		var b := _hero_bar_buttons[i]
+		b.visible = i < heroes.size()
+		if not b.visible:
+			continue
+		var hero := heroes[i]
+		b.icon = portrait_of(hero)
+		b.modulate = Color(0.45, 0.45, 0.45) if hero.is_dead else Color.WHITE
+		(b.get_node(^"Level") as Label).text = str(hero.level)
+		var hp := b.get_node(^"Health") as ProgressBar
+		hp.value = 0.0 if hero.is_dead else float(hero.health) / hero.get_max_health()
+		(hp.get_theme_stylebox(&"fill") as StyleBoxFlat).bg_color = UiStyle.health_color(hp.value)
+		(b.get_node(^"Mana") as ProgressBar).value = 0.0 if hero.is_dead else hero.mana / maxf(hero.get_max_mana(), 1.0)
+		b.tooltip_text = "%s — %s\n%s" % [hero.get_display_name(), hero.get_title(),
+			"Пал — воскресите в алтаре" if hero.is_dead else "Щелчок — выбрать, двойной — показать"]
+
+
+func _on_hero_icon_input(index: int, event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT or index >= _hero_bar_heroes.size():
+		return
+	var hero := _hero_bar_heroes[index]
+	_hero_bar_buttons[index].accept_event()
+	if hero.is_dead:
+		show_message("%s пал — воскресите героя в алтаре" % hero.get_display_name())
+		return
+	var nodes: Array[Node2D] = [hero]
+	select_requested.emit(nodes)
+	if mb.double_click:
+		hero_focus_requested.emit(hero)
+
+
+func get_ability_button(index: int) -> Button:
+	return _ability_buttons[index]
+
+
+func get_learn_button(index: int) -> Button:
+	return _learn_buttons[index]
+
+
+func get_learn_open_button() -> Button:
+	return _learn_button
+
+
+func is_learn_open() -> bool:
+	return _learn_open and not _learn_buttons.is_empty() and _card.is_showing(_learn_buttons[0])
+
+
+func get_revive_button(index: int) -> Button:
+	return _revive_buttons[index]
+
+
+func get_revive_buttons() -> Array[Button]:
+	return _revive_buttons
+
+
+func get_hero_bar_button(index: int) -> Button:
+	return _hero_bar_buttons[index] if index < _hero_bar_buttons.size() else null
+
+
+func get_mana_text() -> String:
+	return _mana_label.text if _mana_row.visible else ""
+
+
+func get_xp_text() -> String:
+	return _xp_label.text if _xp_row.visible else ""

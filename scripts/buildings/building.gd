@@ -16,6 +16,8 @@ signal unit_trained(building: Building, unit: Unit)
 signal queue_changed(building: Building)
 ## Research started, was cancelled or completed.
 signal research_changed(building: Building)
+## A fallen hero came back at this altar (stage Э4).
+signal hero_revived(building: Building, hero: Hero)
 
 const MAX_QUEUE := 5
 
@@ -51,6 +53,10 @@ var has_rally_point: bool = false
 var rally_point: Vector2
 
 static var _unit_data_cache: Dictionary = {}   # PackedScene -> UnitData
+
+## Altar: the hero being revived (one at a time) and its progress.
+var reviving: Hero
+var revive_progress: float = 0.0
 
 ## Technology being researched here (one at a time), and its progress.
 var research: TechData
@@ -133,6 +139,8 @@ func get_status_text() -> String:
 		parts.append("Принимает: %s" % ", ".join(data.accepted_resources.map(func(t: int) -> String: return ResourceType.DISPLAY_NAMES[t].to_lower())))
 	if data.population_capacity > 0:
 		parts.append("Еда: +%d" % data.population_capacity)
+	if reviving != null:
+		parts.insert(0, "Воскрешение: %s %d%%" % [reviving.get_display_name(), roundi(get_revive_ratio() * 100.0)])
 	if research != null:
 		parts.insert(0, "Исследование: %s %d%%" % [research.display_name, roundi(get_research_ratio() * 100.0)])
 	if not queue.is_empty():
@@ -234,6 +242,10 @@ func get_train_ratio() -> float:
 func get_train_error(scene: PackedScene) -> String:
 	if not can_train() or not data.trains.has(scene):
 		return "Здесь этого не обучить"
+	if unit_data_of(scene) is HeroData:
+		var hero_error := _world.get_hero_hire_error(team, unit_data_of(scene))
+		if hero_error != "":
+			return hero_error
 	if queue.size() >= MAX_QUEUE:
 		return "Очередь заполнена (%d)" % MAX_QUEUE
 	var need := unit_data_of(scene).food_cost
@@ -285,6 +297,7 @@ func _queued_food() -> int:
 
 func _process(delta: float) -> void:
 	_process_research(delta)
+	_process_revive(delta)
 	if queue.is_empty() or not is_constructed or _world == null:
 		return
 	var unit_data := unit_data_of(queue[0])
@@ -306,6 +319,101 @@ func _process(delta: float) -> void:
 		unit.command_move(rally_point)
 	queue_changed.emit(self)
 	unit_trained.emit(self, unit)
+
+
+# --- Revival (altar, stage Э4) -------------------------------------------------------
+
+func can_revive() -> bool:
+	return is_constructed and data.revives_heroes
+
+
+## Fallen heroes of this team that wait for revival.
+func get_fallen_heroes() -> Array[Hero]:
+	var fallen: Array[Hero] = []
+	if _world == null or not can_revive():
+		return fallen
+	for h in _world.get_heroes(team):
+		if h.is_dead:
+			fallen.append(h)
+	return fallen
+
+
+## Gold to revive `hero`: part of its hire cost, growing with its level.
+static func get_revive_cost(hero: Hero) -> Dictionary[ResourceType.Type, int]:
+	var hd := hero.hero_data()
+	var factor := hd.revive_cost_base + hd.revive_cost_per_level * hero.level
+	var cost: Dictionary[ResourceType.Type, int] = {}
+	cost[ResourceType.Type.GOLD] = roundi(hd.cost.get(ResourceType.Type.GOLD, 0) * factor)
+	return cost
+
+
+static func get_revive_time(hero: Hero) -> float:
+	var hd := hero.hero_data()
+	return hd.revive_time_base + hd.revive_time_per_level * hero.level
+
+
+func get_revive_error(hero: Hero) -> String:
+	if not can_revive():
+		return "Здесь не воскрешают"
+	if not hero.is_dead:
+		return "Герой жив"
+	if reviving != null:
+		return "Уже воскрешается: %s" % reviving.get_display_name()
+	for b in _world.get_buildings():
+		if b.reviving == hero:
+			return "Этого героя уже воскрешают"
+	if _world.get_food_used(team) + _queued_food() + hero.data.food_cost > _world.get_population_capacity(team):
+		return "Не хватает еды — постройте дом"
+	var cost := get_revive_cost(hero)
+	if not _ledger.can_afford(cost):
+		return "Не хватает: %s" % _ledger.describe_shortfall(cost)
+	return ""
+
+
+## Pays and starts reviving `hero`. Returns "" or the reason it failed.
+func start_revive(hero: Hero) -> String:
+	var error := get_revive_error(hero)
+	if error != "" or not _ledger.try_spend(get_revive_cost(hero)):
+		return error if error != "" else "Не хватает ресурсов"
+	reviving = hero
+	revive_progress = 0.0
+	queue_changed.emit(self)
+	return ""
+
+
+## Stops the revival and refunds its cost.
+func cancel_revive() -> bool:
+	if reviving == null:
+		return false
+	var cost := get_revive_cost(reviving)
+	for type: int in cost:
+		_ledger.refund(type, cost[type])
+	reviving = null
+	revive_progress = 0.0
+	queue_changed.emit(self)
+	return true
+
+
+func get_revive_ratio() -> float:
+	return clampf(revive_progress / get_revive_time(reviving), 0.0, 1.0) if reviving else 0.0
+
+
+func _process_revive(delta: float) -> void:
+	if reviving == null or not is_constructed or _world == null:
+		return
+	revive_progress = minf(revive_progress + delta, get_revive_time(reviving))
+	if revive_progress < get_revive_time(reviving):
+		return
+	if _world.get_food_used(team) + reviving.data.food_cost > _world.get_population_capacity(team):
+		return   # waits for housing, like training
+	var hero := reviving
+	reviving = null
+	revive_progress = 0.0
+	hero.revive(_world.free_cell_near(self))
+	if has_rally_point:
+		hero.command_move(rally_point)
+	queue_changed.emit(self)
+	hero_revived.emit(self, hero)
 
 
 ## Pixel-accurate hit test over every sprite of the building.

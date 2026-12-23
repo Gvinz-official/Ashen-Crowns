@@ -30,8 +30,8 @@ signal scheme_changed(left_click_orders: bool)
 signal notified(text: String)
 ## The camera should look at `world_pos` (double-tapped control group).
 signal focus_requested(world_pos: Vector2)
-## A targeted order waits for its click: &"attack_move", &"move", &"gather"
-## or &"" when none.
+## A targeted order waits for its click: &"attack_move", &"move", &"gather",
+## &"cast" (a hero ability, stage Э4) or &"" when none.
 signal target_mode_changed(mode: StringName)
 
 const SETTINGS := preload("res://data/settings/controls.tres")
@@ -53,6 +53,9 @@ var _last_group: int = -1
 var _last_group_time: float = -10.0
 ## The next click finishes this order (&"" = none); see target_mode_changed.
 var _target_mode: StringName = &""
+## &"cast": the hero and the ability waiting for a target.
+var _cast_hero: Hero
+var _cast_ability: AbilityData
 
 
 func setup(world: WorldMap) -> void:
@@ -126,6 +129,40 @@ func arm_target(mode: StringName) -> void:
 				return
 	_target_mode = mode
 	target_mode_changed.emit(mode)
+
+
+## Hero ability: instant ones go off at once, the others wait for a click
+## on an enemy, an own unit or the ground.
+func arm_cast(hero: Hero, ability: AbilityData) -> void:
+	var error := hero.get_cast_error(ability)
+	if error != "":
+		notify_text(error)
+		return
+	if ability.target == AbilityData.Target.INSTANT:
+		error = hero.command_cast(ability)
+		if error != "":
+			notify_text(error)
+		return
+	_cast_hero = hero
+	_cast_ability = ability
+	_target_mode = &"cast"
+	target_mode_changed.emit(_target_mode)
+
+
+## Text that explains how to finish the armed order ("" = the HUD's default).
+func get_target_hint() -> String:
+	if _target_mode != &"cast" or _cast_ability == null:
+		return ""
+	var where := {
+		AbilityData.Target.ENEMY: "щёлкните по врагу",
+		AbilityData.Target.ALLY: "щёлкните по своему бойцу",
+		AbilityData.Target.POINT: "щёлкните по земле",
+	}
+	return "%s: %s" % [_cast_ability.display_name, where.get(_cast_ability.target, "")]
+
+
+func get_cast_ability() -> AbilityData:
+	return _cast_ability if _target_mode == &"cast" else null
 
 
 func disarm_attack() -> void:
@@ -393,6 +430,8 @@ func _issue_targeted(world_pos: Vector2) -> void:
 		&"move":
 			disarm_target()
 			order_move(world_pos)
+		&"cast":
+			_issue_cast(world_pos)
 		&"gather":
 			var source: Node2D = _world.pick_gold_mine(world_pos)
 			if source == null or (source as GoldMine).is_depleted():
@@ -405,6 +444,33 @@ func _issue_targeted(world_pos: Vector2) -> void:
 				w.command_gather(source)
 			_world.show_click_marker(world_pos, ClickIndicator.Kind.ACTION)
 			_world.flash_target(source)
+
+
+func _issue_cast(world_pos: Vector2) -> void:
+	var hero := _cast_hero
+	var ability := _cast_ability
+	if not is_instance_valid(hero) or hero.is_dead:
+		disarm_target()
+		return
+	var unit := _world.pick_unit(world_pos)
+	match ability.target:
+		AbilityData.Target.ENEMY:
+			if unit == null or not hero.is_enemy_of(unit):
+				notify_text("Укажите врага")
+				return
+		AbilityData.Target.ALLY:
+			if unit == null or unit.team != hero.team:
+				notify_text("Укажите своего бойца")
+				return
+	disarm_target()
+	var error := hero.command_cast(ability, unit, world_pos)
+	if error != "":
+		notify_text(error)
+		return
+	_world.show_click_marker(world_pos, ClickIndicator.Kind.ATTACK if ability.target == AbilityData.Target.ENEMY
+		else ClickIndicator.Kind.ACTION)
+	if unit != null and ability.target != AbilityData.Target.POINT:
+		_world.flash_target(unit)
 
 
 func _issue_attack_move(world_pos: Vector2) -> void:

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="BuildingData" format=3]
+
+[ext_resource type="Script" path="res://scripts/buildings/building_data.gd" id="1_data"]
+[ext_resource type="PackedScene" path="res://scenes/heroes/ash_knight.tscn" id="2_knight"]
+[ext_resource type="PackedScene" path="res://scenes/heroes/dawn_seer.tscn" id="3_seer"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Алтарь королей"
+hotkey = "T"
+description = "Призывает героев (не больше двух) и воскрешает павших."
+buildable = true
+cost = Dictionary[int, int]({4: 180, 0: 80})
+build_time = 40.0
+footprint = Vector2i(3, 3)
+trains = Array[PackedScene]([ExtResource("2_knight"), ExtResource("3_seer")])
+revives_heroes = true

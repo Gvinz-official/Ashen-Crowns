@@ -116,3 +116,55 @@ func find_hotkey(physical_keycode: Key) -> Button:
 
 static func hotkey_of(b: Button) -> String:
 	return b.get_meta(&"hotkey", "")
+
+
+## Small text in the bottom-right corner (ability level, skill points);
+## empty hides it.
+static func set_badge(b: Button, text: String) -> void:
+	var label: Label = b.get_node_or_null(^"Badge")
+	if label == null:
+		if text == "":
+			return
+		label = Label.new()
+		label.name = "Badge"
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		label.position = Vector2(BUTTON_SIZE.x - 22, BUTTON_SIZE.y - 18)
+		label.size = Vector2(18, 14)
+		label.add_theme_font_size_override(&"font_size", 11)
+		label.add_theme_color_override(&"font_color", Color(1.0, 0.92, 0.6))
+		label.add_theme_color_override(&"font_outline_color", Color(0.05, 0.03, 0.02))
+		label.add_theme_constant_override(&"outline_size", 4)
+		b.add_child(label)
+	label.text = text
+	label.visible = text != ""
+
+
+## Cooldown shade over the button: `ratio` (0..1) of it stays dark and the
+## seconds left are written in the middle; ratio 0 removes it.
+static func set_cooldown(b: Button, ratio: float, seconds: float) -> void:
+	var shade: ColorRect = b.get_node_or_null(^"Cooldown")
+	if shade == null:
+		if ratio <= 0.0:
+			return
+		shade = ColorRect.new()
+		shade.name = "Cooldown"
+		shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		shade.color = Color(0.0, 0.0, 0.0, 0.55)
+		var label := Label.new()
+		label.name = "Seconds"
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.position = Vector2.ZERO
+		label.size = BUTTON_SIZE
+		label.add_theme_font_size_override(&"font_size", 14)
+		label.add_theme_color_override(&"font_outline_color", Color(0.05, 0.03, 0.02))
+		label.add_theme_constant_override(&"outline_size", 4)
+		shade.add_child(label)
+		b.add_child(shade)
+	shade.visible = ratio > 0.0
+	var h := roundf(BUTTON_SIZE.y * clampf(ratio, 0.0, 1.0))
+	shade.position = Vector2(3, 3)
+	shade.size = Vector2(BUTTON_SIZE.x - 6, maxf(h - 6.0, 0.0))
+	(shade.get_node(^"Seconds") as Label).text = str(ceili(seconds)) if ratio > 0.0 else ""
+	(shade.get_node(^"Seconds") as Label).position = Vector2(-3, -3)

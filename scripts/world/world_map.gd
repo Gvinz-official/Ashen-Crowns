@@ -405,6 +405,59 @@ func award_bounty(team: int, amount: int, world_pos: Vector2) -> void:
 		FloatingText.spawn(_objects, world_pos, "+%d" % amount, Color(1.0, 0.86, 0.35))
 
 
+## Layer for spell effects and floating text (y-sorted objects).
+func get_fx_layer() -> Node2D:
+	return _objects
+
+
+# --- Heroes (stage Э4) ------------------------------------------------------------------
+
+## Heroes of `team`; fallen ones too when `include_dead`.
+func get_heroes(team: int, include_dead: bool = true) -> Array[Hero]:
+	var heroes: Array[Hero] = []
+	for node in get_tree().get_nodes_in_group(&"heroes"):
+		var h := node as Hero
+		if h.team == team and not h.is_queued_for_deletion() and (include_dead or not h.is_dead):
+			heroes.append(h)
+	return heroes
+
+
+## Why `team` cannot hire a hero of type `data` now, or "": each hero once,
+## at most Hero.MAX_HEROES (alive, fallen or in training).
+func get_hero_hire_error(team: int, data: HeroData) -> String:
+	var types: Array[UnitData] = []
+	for h in get_heroes(team):
+		types.append(h.data)
+	for b in _buildings:
+		if b.team == team:
+			for scene in b.queue:
+				var d := Building.unit_data_of(scene)
+				if d is HeroData:
+					types.append(d)
+	if types.has(data):
+		return "Этот герой уже призван"
+	if types.size() >= Hero.MAX_HEROES:
+		return "Не больше %d героев" % Hero.MAX_HEROES
+	return ""
+
+
+## Experience for killing `victim`: shared by the living heroes of `team`
+## near it; heroes get less from creeps as they grow.
+func award_experience(team: int, victim: Unit) -> void:
+	var heroes: Array[Hero] = []
+	for h in get_heroes(team, false):
+		if h != victim and h.global_position.distance_to(victim.global_position) <= Hero.XP_RANGE:
+			heroes.append(h)
+	if heroes.is_empty():
+		return
+	var share := float(victim.get_xp_value()) / heroes.size()
+	for h in heroes:
+		var gain := share
+		if victim.team == Unit.NEUTRAL_TEAM:
+			gain *= Hero.CREEP_XP_FACTOR[h.level - 1]
+		h.add_experience(roundi(gain))
+
+
 ## Creates a creep camp at `cell` (optionally guarding `mine`).
 func add_camp(data: CampData, cell: Vector2i, mine: GoldMine = null) -> CreepCamp:
 	var camp := CreepCamp.new()

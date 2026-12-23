@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="AbilityData" format=3]
+
+[ext_resource type="Script" path="res://scripts/heroes/ability_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui/abilities/battle_cry.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Боевой клич"
+description = "Свои бойцы в радиусе {radius} наносят на {amount}% больше урона {duration} с.
+Мана {mana} · перезарядка {cooldown} с."
+hotkey = "E"
+icon = ExtResource("2_icon")
+target = 3
+effect = 3
+amount = Array[float]([20.0, 35.0, 50.0])
+duration = Array[float]([12.0, 12.0, 12.0])
+mana_cost = Array[int]([60, 70, 80])
+cooldown = 25.0
+radius = 200.0
+color = Color(1, 0.6, 0.25, 1)

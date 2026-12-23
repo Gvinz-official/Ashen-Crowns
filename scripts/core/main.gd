@@ -55,6 +55,7 @@ func _ready() -> void:
 	_ledger.capacity_changed.connect(_hud.set_resource_capacity)
 	_world.building_placed.connect(func(b: Building) -> void:
 		b.unit_trained.connect(_on_unit_trained)
+		b.hero_revived.connect(_on_hero_revived)
 		b.research_changed.connect(_on_research_changed))
 	_selection.setup(_world)
 	_selection.selection_changed.connect(_hud.show_selection)
@@ -92,9 +93,22 @@ func _ready() -> void:
 
 	_selection.focus_requested.connect(func(pos: Vector2) -> void:
 		_camera.global_position = _camera.clamp_to_bounds(pos))
-	_selection.target_mode_changed.connect(_hud.set_target_mode)
+	_selection.target_mode_changed.connect(func(mode: StringName) -> void:
+		_hud.set_target_mode(mode, _selection.get_target_hint()))
 	_hud.select_requested.connect(func(nodes: Array[Node2D]) -> void: _selection.select_units(nodes))
 	_hud.command_requested.connect(_on_hud_command)
+	_hud.learn_requested.connect(func(hero: Hero, ability: AbilityData) -> void:
+		var error := hero.learn(ability)
+		if error != "":
+			_hud.show_message(error))
+	_hud.cast_requested.connect(_selection.arm_cast)
+	_hud.revive_requested.connect(func(altar: Building, hero: Hero) -> void:
+		var error := altar.start_revive(hero)
+		if error != "":
+			_hud.show_message(error))
+	_hud.cancel_revive_requested.connect(func(altar: Building) -> void: altar.cancel_revive())
+	_hud.hero_focus_requested.connect(func(hero: Hero) -> void:
+		_camera.global_position = _camera.clamp_to_bounds(hero.global_position))
 	_world.register_ledger(Unit.PLAYER_TEAM, _ledger)
 	_world.camp_cleared.connect(_on_camp_cleared)
 	_spawn_bandit_camp()
@@ -240,7 +254,26 @@ func _on_research_requested(building: Building, tech: TechData) -> void:
 
 func _on_unit_trained(_building: Building, unit: Unit) -> void:
 	unit.notified.connect(_hud.show_unit_message)
-	_hud.show_message("Обучен: %s" % unit.get_display_name())
+	if unit is Hero:
+		_on_hero_hired(unit as Hero)
+	else:
+		_hud.show_message("Обучен: %s" % unit.get_display_name())
+
+
+## A new hero of any team: the player hears about its deeds (stage Э4).
+func _on_hero_hired(hero: Hero) -> void:
+	if hero.team != Unit.PLAYER_TEAM:
+		return
+	_hud.show_message("Призван герой: %s (%s)" % [hero.get_display_name(), hero.data.display_name])
+	hero.leveled_up.connect(func(h: Hero, level: int) -> void:
+		_hud.show_message("%s достигает уровня %d — новое очко навыков" % [h.get_display_name(), level]))
+	hero.died.connect(func(u: Unit) -> void:
+		_hud.show_message("Пал герой: %s — воскресите его в алтаре" % u.get_display_name()))
+
+
+func _on_hero_revived(_altar: Building, hero: Hero) -> void:
+	if hero.team == Unit.PLAYER_TEAM:
+		_hud.show_message("Герой вернулся: %s" % hero.get_display_name())
 
 
 func _on_train_requested(building: Building, scene: PackedScene) -> void:

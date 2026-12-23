@@ -60,6 +60,11 @@ var _known_max_health: int = 1
 ## even where the player sees.
 var hidden_inside: bool = false
 var is_dead: bool = false
+## Timed effects (stage Э4): id -> {"stats": {stat: value}, "time": seconds}.
+## Stats: "armor", "damage_pct", "damage_taken_pct" (reduction), "regen"
+## (health per second), "stun" (> 0 = cannot act).
+var _buffs: Dictionary = {}
+var _regen_carry: float = 0.0
 ## The last unit that hit this one (bounty goes to its team).
 var last_attacker: Unit
 var _selected: bool = false
@@ -148,11 +153,78 @@ func get_max_health() -> int:
 
 
 func get_attack_damage() -> int:
-	return data.attack_damage + _stat_bonus("damage") if data.attack_damage > 0 else 0
+	if data.attack_damage <= 0:
+		return 0
+	return roundi((_base_damage() + _stat_bonus("damage")) * (1.0 + buff_total("damage_pct") / 100.0))
 
 
 func get_armor() -> int:
-	return data.armor + _stat_bonus("armor")
+	return _base_armor() + _stat_bonus("armor") + roundi(buff_total("armor"))
+
+
+## Damage and armour before technologies and buffs (heroes add their level).
+func _base_damage() -> float:
+	return data.attack_damage
+
+
+func _base_armor() -> int:
+	return data.armor
+
+
+# --- Buffs (stage Э4) -------------------------------------------------------------
+
+## Adds or refreshes timed effect `id`; the longer remaining time wins.
+func add_buff(id: StringName, stats: Dictionary, seconds: float) -> void:
+	if is_dead:
+		return
+	var old: Dictionary = _buffs.get(id, {})
+	_buffs[id] = {"stats": stats, "time": maxf(seconds, old.get("time", 0.0))}
+	if stats.has("stun"):
+		stop_moving()
+		play(&"idle")
+	_bar.queue_redraw()
+
+
+func remove_buff(id: StringName) -> void:
+	_buffs.erase(id)
+
+
+func has_buff(id: StringName) -> bool:
+	return _buffs.has(id)
+
+
+## Sum of `stat` over the active buffs.
+func buff_total(stat: String) -> float:
+	var total := 0.0
+	for b: Dictionary in _buffs.values():
+		total += (b["stats"] as Dictionary).get(stat, 0.0)
+	return total
+
+
+func is_stunned() -> bool:
+	return buff_total("stun") > 0.0
+
+
+func _tick_buffs(delta: float) -> void:
+	if _buffs.is_empty():
+		return
+	for id: StringName in _buffs.keys():
+		_buffs[id]["time"] -= delta
+		if _buffs[id]["time"] <= 0.0:
+			_buffs.erase(id)
+	var regen := buff_total("regen")
+	if regen > 0.0 and health < get_max_health():
+		_regen_carry += regen * delta
+		if _regen_carry >= 1.0:
+			heal(int(_regen_carry))
+			_regen_carry -= int(_regen_carry)
+	if is_stunned():
+		_bar.queue_redraw()
+
+
+## Experience a hero earns for killing this unit (stage Э4).
+func get_xp_value() -> int:
+	return data.xp_reward if data.xp_reward > 0 else roundi(get_max_health() * 0.4)
 
 
 ## Re-reads bonuses after research: a higher max health also heals by the
@@ -172,6 +244,9 @@ func take_damage(amount: int, source: Unit = null) -> int:
 	if is_dead or amount <= 0:
 		return 0
 	var dealt := maxi(amount - get_armor(), 1)
+	var reduction := buff_total("damage_taken_pct")
+	if reduction > 0.0:
+		dealt = maxi(roundi(dealt * (1.0 - reduction / 100.0)), 1)
 	if is_instance_valid(source):
 		last_attacker = source
 	health = maxi(health - dealt, 0)
@@ -206,10 +281,18 @@ func die() -> void:
 	_on_death()
 	if data.bounty > 0 and world and is_instance_valid(last_attacker) and last_attacker.team != team:
 		world.award_bounty(last_attacker.team, data.bounty, global_position)
+	if world and is_instance_valid(last_attacker) and last_attacker.team != team:
+		world.award_experience(last_attacker.team, self)
+	_buffs.clear()
 	died.emit(self)
 	_ring.visible = false
 	_bar.queue_redraw()
-	# Placeholder death: tip over and fade (a death animation comes later).
+	_play_death()
+
+
+## Placeholder death: tip over and fade (a death animation comes later).
+## Heroes override it: they stay in memory to be revived.
+func _play_death() -> void:
 	var tween := create_tween().set_parallel()
 	tween.tween_property(_sprite, "rotation", PI / 2 * (-1.0 if _sprite.flip_h else 1.0), 0.25)
 	tween.tween_property(self, "modulate:a", 0.0, DEATH_FADE_SECONDS)
@@ -227,7 +310,7 @@ func _on_death() -> void:
 
 
 func _draw_health_bar() -> void:
-	if is_dead or (health >= get_max_health() and not _selected):
+	if is_dead or (health >= get_max_health() and not _selected and not _always_show_bar()):
 		return
 	var ratio := float(health) / get_max_health()
 	var w := 16.0 if _sprite.offset.y > -28 else 22.0
@@ -237,6 +320,23 @@ func _draw_health_bar() -> void:
 	if team == PLAYER_TEAM and ratio < 0.35:
 		color = Color(0.95, 0.75, 0.25)
 	_bar.draw_rect(Rect2(-w / 2, y, w * ratio, 2), color)
+	_draw_bar_extras(w, y)
+	if is_stunned():
+		# Stun: three little stars circling over the head.
+		var t := Time.get_ticks_msec() / 1000.0 * 4.0
+		for i in 3:
+			var a := t + i * TAU / 3.0
+			_bar.draw_rect(Rect2(Vector2(cos(a) * 6.0 - 1, y - 5 + sin(a) * 2.0), Vector2(2, 2)), Color(1.0, 0.92, 0.45))
+
+
+## Heroes always show their bars, like in classic RTS games.
+func _always_show_bar() -> bool:
+	return is_stunned()
+
+
+## Hook: more bars under the health bar (heroes draw mana).
+func _draw_bar_extras(_w: float, _y: float) -> void:
+	pass
 
 
 ## Pixel-accurate hit test, plus a small radius around the feet so tiny
@@ -347,6 +447,11 @@ func play(anim: StringName, fps_override: float = 0.0) -> void:
 
 func _process(delta: float) -> void:
 	if is_dead:
+		return
+	_tick_buffs(delta)
+	if is_stunned():
+		_anim_time += delta
+		_apply_frame()
 		return
 	if is_moving():
 		_step_along_path(delta)

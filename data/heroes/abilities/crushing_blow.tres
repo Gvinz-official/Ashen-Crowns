@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="AbilityData" format=3]
+
+[ext_resource type="Script" path="res://scripts/heroes/ability_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui/abilities/crushing_blow.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Сокрушающий удар"
+description = "Тяжёлый удар мечом: {amount} урона и оглушение на {duration} с.
+Мана {mana} · перезарядка {cooldown} с."
+hotkey = "C"
+icon = ExtResource("2_icon")
+target = 0
+effect = 0
+amount = Array[float]([70.0, 120.0, 170.0])
+duration = Array[float]([1.0, 1.5, 2.0])
+mana_cost = Array[int]([70, 70, 70])
+cooldown = 9.0
+cast_range = 60.0
+color = Color(1, 0.75, 0.35, 1)

@@ -36,5 +36,7 @@ extends Resource
 @export var armor: int = 0
 ## Gold for the team whose unit lands the killing blow (neutral creeps).
 @export var bounty: int = 0
+## Experience for heroes of the killer's team; 0 = 40% of max health.
+@export var xp_reward: int = 0
 ## Short role for the HUD, e.g. "Пехота".
 @export var role: String = ""

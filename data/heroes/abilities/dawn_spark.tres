@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="AbilityData" format=3]
+
+[ext_resource type="Script" path="res://scripts/heroes/ability_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui/abilities/dawn_spark.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Искра зари"
+description = "Огненная искра бьёт врага издалека: {amount} урона.
+Мана {mana} · перезарядка {cooldown} с."
+hotkey = "F"
+icon = ExtResource("2_icon")
+target = 0
+effect = 1
+amount = Array[float]([80.0, 130.0, 180.0])
+duration = Array[float]([0.0, 0.0, 0.0])
+mana_cost = Array[int]([60, 70, 80])
+cooldown = 7.0
+cast_range = 260.0
+color = Color(1, 0.8, 0.35, 1)

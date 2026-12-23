@@ -11,7 +11,8 @@ extends Unit
 ##   the target leaves that radius around the spawn point.
 ## Enemy scans run on a timer, not every frame.
 
-enum Order { IDLE, MOVE, ATTACK, ATTACK_MOVE, HOLD }
+## CAST: a hero walks into range to use an ability (stage Э4).
+enum Order { IDLE, MOVE, ATTACK, ATTACK_MOVE, HOLD, CAST }
 
 const SCAN_INTERVAL := 0.25
 const REPATH_INTERVAL := 0.4
@@ -19,6 +20,8 @@ const REPATH_INTERVAL := 0.4
 const CLOSE_CHASE := 80.0
 ## How long the attack animation plays after a hit.
 const SWING_SECONDS := 0.42
+## Attack ranges above this are ranged: a bolt flies to the target.
+const RANGED_REACH := 70.0
 
 ## > 0: guard behaviour around the spawn point (world pixels).
 @export var leash_radius: float = 0.0
@@ -101,6 +104,8 @@ func _process(delta: float) -> void:
 	if is_dead:
 		return
 	super._process(delta)
+	if is_stunned():
+		return
 	_cooldown = maxf(_cooldown - delta, 0.0)
 	if _swing > 0.0:
 		_swing -= delta
@@ -160,6 +165,9 @@ func _strike() -> void:
 	_swing = SWING_SECONDS
 	_anim_time = 0.0
 	play(&"attack")
+	if data.attack_range > RANGED_REACH and world:
+		SpellFx.bolt(world.get_fx_layer(), global_position + Vector2(0, -14), target.global_position + Vector2(0, -8),
+			Color(1.0, 0.75, 0.4), 0.18)
 	target.take_damage(get_attack_damage(), self)
 	if target != null and target.is_dead:
 		_on_target_lost()

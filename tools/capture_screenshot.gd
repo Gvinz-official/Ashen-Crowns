@@ -7,7 +7,9 @@ extends SceneTree
 ## the gold mine and the nearest trees before fast-forwarding. select:
 ## worker | soldiers | all | hall | none — what is selected for the shot;
 ## camp:<data name> (e.g. camp:mountain_camp) — a scout squad reveals that
-## creep camp, the camera looks at it and its first creature is selected.
+## creep camp, the camera looks at it and its first creature is selected;
+## heroes | altar — an altar beside the hall, both heroes (levels 4 and 3,
+## abilities learned) and the knight or the altar selected (stage Э4).
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -46,6 +48,10 @@ func _run() -> void:
 			selection.select_units(get_nodes_in_group(&"player_units"))
 		"hall":
 			selection.select(world.get_building_at(world.get_center_cell()))
+		"heroes", "altar":
+			var shown := await _spawn_heroes(main, world)
+			focus = world.world_to_cell(shown[0].global_position) - world.get_center_cell() + Vector2i(0, 2)
+			selection.select(shown[1] if select == "heroes" else shown[0])
 		_:
 			if select.begins_with("camp:"):
 				for camp in world.get_camps():
@@ -64,6 +70,29 @@ func _run() -> void:
 	root.get_viewport().get_texture().get_image().save_png(out)
 	print("saved ", out)
 	quit()
+
+
+## [altar, knight, seer] next to the Town Hall, the heroes levelled up.
+func _spawn_heroes(main: Node, world: WorldMap) -> Array:
+	var ledger: ResourceLedger = main.get_node("ResourceLedger")
+	var data: BuildingData = load("res://data/buildings/altar.tres")
+	var spot := Vector2i(-1, -1)
+	for r in range(4, 14):
+		for dx in range(-r, r + 1):
+			var c := world.get_center_cell() + Vector2i(dx, r)
+			if spot.x < 0 and world.can_place(data, c):
+				spot = c
+	var altar := world.place_building(load("res://scenes/buildings/altar.tscn"), spot, ledger)
+	var heroes := []
+	for entry in [["res://scenes/heroes/ash_knight.tscn", 900, [0, 1, 2, 0]], ["res://scenes/heroes/dawn_seer.tscn", 500, [0, 1, 2]]]:
+		var hero := world.spawn_unit(load(entry[0]), world.free_cell_near(altar), Unit.PLAYER_TEAM) as Hero
+		hero.add_experience(entry[1])
+		for i: int in entry[2]:
+			hero.learn(hero.get_abilities()[i])
+		heroes.append(hero)
+	world.fog.update_now()
+	await process_frame
+	return [altar] + heroes
 
 
 func _assign_workers(world: WorldMap) -> void:

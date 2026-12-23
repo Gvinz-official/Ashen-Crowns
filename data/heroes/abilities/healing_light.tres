@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="AbilityData" format=3]
+
+[ext_resource type="Script" path="res://scripts/heroes/ability_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui/abilities/healing_light.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Свет исцеления"
+description = "Возвращает своему бойцу {amount} здоровья.
+Мана {mana} · перезарядка {cooldown} с."
+hotkey = "E"
+icon = ExtResource("2_icon")
+target = 1
+effect = 2
+amount = Array[float]([120.0, 210.0, 300.0])
+duration = Array[float]([0.0, 0.0, 0.0])
+mana_cost = Array[int]([55, 65, 75])
+cooldown = 9.0
+cast_range = 240.0
+color = Color(0.6, 1, 0.5, 1)
