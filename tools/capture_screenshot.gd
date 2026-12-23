@@ -23,7 +23,8 @@ extends SceneTree
 ## controls — the «Управление» window (F1) with every key;
 ## army — era 3: the castle, a watch tower, archers, riders and a ram;
 ## story — a new game with «Хроника пепельных корон»: the opening scene and the tracker;
-## title / title:new_game / title:settings — the main menu and its pages.
+## title / title:new_game / title:settings — the main menu and its pages;
+## title:cover — key art for the store page (backdrop and title only).
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -44,7 +45,13 @@ func _run() -> void:
 		var menu := (load("res://scenes/ui/main_menu.tscn") as PackedScene).instantiate() as MainMenu
 		root.add_child(menu)
 		await process_frame
-		if select.contains(":"):
+		if select == "title:cover":   # key art: the backdrop and the title, no menu panel or footer
+			for c in menu.find_children("*", "PanelContainer", true, false):
+				(c as Control).visible = false
+			for c in menu.find_children("*", "Label", true, false):
+				if not (c as Label).text.begins_with("ASHEN") and not (c as Label).text.begins_with("Пепельные"):
+					(c as Control).visible = false
+		elif select.contains(":"):
 			menu.show_page(StringName(select.get_slice(":", 1)))
 		await create_timer(0.5).timeout
 		await RenderingServer.frame_post_draw
@@ -57,6 +64,7 @@ func _run() -> void:
 		GameSettings.story_pending = true
 	var main := (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
+	(main.get_node("HUD") as HUD).show_fps = false   # store-ready shots
 	await process_frame
 	var world: WorldMap = main.get_node("World")
 	var camera: RTSCamera = main.get_node("Camera")

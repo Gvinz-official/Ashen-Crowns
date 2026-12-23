@@ -126,6 +126,10 @@ godot --headless --path . --script res://tools/balance_sim.gd -- 3 24 docs/balan
 tools/build_release.sh /path/to/Godot_v4.7.2-stable_linux.x86_64
 ```
 
+В архивы кладутся `README.txt` для игрока (`docs/itch/README_PLAYER.txt`) и `THIRD_PARTY_LICENSES.txt` (лицензия Godot и его компонентов, пишет `tools/write_licenses.gd`). Счётчик FPS в верхней панели виден только в отладочной сборке.
+
+Страница на itch.io: тексты, поля формы, обложка, баннер и скриншоты — `docs/itch/` (`PAGE.md`); загрузка через butler — `tools/publish_itch.sh <логин>/ashen-crowns` (после `butler login`). Обложку и баннер пересобирает `tools/art/generate_store_art.py`, скриншоты — `tools/capture_screenshot.gd` (режим `title:cover` — фон с названием).
+
 Результат — `builds/AshenCrowns-<версия>-linux.zip` и `-windows.zip` (папка `builds/` не в репозитории). Пресеты лежат в `tools/export_presets.template.cfg`, скрипт копирует их в корень. Иконка приложения — `assets/icon.png`; на `.exe` под Windows иконка Godot по умолчанию (для своей нужна утилита rcedit).
 
 ## Управление

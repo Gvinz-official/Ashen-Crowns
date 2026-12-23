@@ -111,6 +111,8 @@ var _camera: RTSCamera
 var _era: int = 1
 ## Game time (paused time excluded) shown next to the era.
 var game_time: float = 0.0
+## The FPS counter in the top bar: a developer aid, off in release builds.
+var show_fps: bool = OS.is_debug_build()
 ## Building whose training / research is on the card.
 var _trainer: Building
 ## The worker card shows the building list instead of the orders.
@@ -1537,7 +1539,8 @@ func _refresh_info() -> void:
 		var r := _world.get_region_at(_camera.global_position)
 		if r >= 0:
 			region = Regions.NAMES[r] + "  ·  "
-	_info_label.text = "%sx%d  ·  FPS %d" % [region, roundi(_zoom_value), Engine.get_frames_per_second()]
+	_info_label.text = "%sx%d" % [region, roundi(_zoom_value)] + \
+		("  ·  FPS %d" % Engine.get_frames_per_second() if show_fps else "")
 
 
 func _make_box(icon: Texture2D, tooltip: String) -> PanelContainer:

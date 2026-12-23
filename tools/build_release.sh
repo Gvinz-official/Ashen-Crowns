@@ -13,8 +13,11 @@ mkdir -p builds/linux builds/windows
 "$GODOT" --headless --path . --export-release "Linux" builds/linux/AshenCrowns.x86_64
 "$GODOT" --headless --path . --export-release "Windows" builds/windows/AshenCrowns.exe
 chmod +x builds/linux/AshenCrowns.x86_64
+"$GODOT" --headless --path . --script res://tools/write_licenses.gd -- builds/THIRD_PARTY_LICENSES.txt
+rm -f builds/linux/README.md builds/windows/README.md
 for p in linux windows; do
-	cp README.md "builds/$p/README.md"
+	cp docs/itch/README_PLAYER.txt "builds/$p/README.txt"
+	cp builds/THIRD_PARTY_LICENSES.txt "builds/$p/THIRD_PARTY_LICENSES.txt"
 	(cd builds && rm -f "AshenCrowns-$VERSION-$p.zip" && zip -qr "AshenCrowns-$VERSION-$p.zip" "$p")
 done
 ls -lh builds/*.zip
