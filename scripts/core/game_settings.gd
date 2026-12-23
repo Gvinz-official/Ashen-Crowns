@@ -25,6 +25,9 @@ static var rivals: int = 2
 static var fullscreen: bool = false
 ## Master volume, 0..1.
 static var volume: float = 0.8
+## Music and effects volume (the Music and SFX buses, under the master), 0..1.
+static var music_volume: float = 0.6
+static var sfx_volume: float = 0.8
 static var left_click_orders: bool = false
 
 
@@ -33,6 +36,8 @@ static func reset() -> void:
 	rivals = 2
 	fullscreen = false
 	volume = 0.8
+	music_volume = 0.6
+	sfx_volume = 0.8
 	left_click_orders = false
 
 
@@ -46,6 +51,8 @@ static func load_file() -> void:
 		rivals = clampi(int(cfg.get_value(SECTION, "rivals", 2)), 1, 2)
 		fullscreen = bool(cfg.get_value(SECTION, "fullscreen", false))
 		volume = clampf(float(cfg.get_value(SECTION, "volume", 0.8)), 0.0, 1.0)
+		music_volume = clampf(float(cfg.get_value(SECTION, "music_volume", 0.6)), 0.0, 1.0)
+		sfx_volume = clampf(float(cfg.get_value(SECTION, "sfx_volume", 0.8)), 0.0, 1.0)
 		left_click_orders = bool(cfg.get_value(SECTION, "left_click_orders", false))
 	loaded = true
 
@@ -56,17 +63,27 @@ static func save_file() -> Error:
 	cfg.set_value(SECTION, "rivals", rivals)
 	cfg.set_value(SECTION, "fullscreen", fullscreen)
 	cfg.set_value(SECTION, "volume", volume)
+	cfg.set_value(SECTION, "music_volume", music_volume)
+	cfg.set_value(SECTION, "sfx_volume", sfx_volume)
 	cfg.set_value(SECTION, "left_click_orders", left_click_orders)
 	return cfg.save(path)
 
 
-## Window mode and master volume.
+## Window mode and the volume of the Master, Music and SFX buses.
 static func apply_system() -> void:
 	if DisplayServer.get_name() != "headless":
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
-	var bus := AudioServer.get_bus_index(&"Master")
-	AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(volume, 0.0001)))
-	AudioServer.set_bus_mute(bus, volume <= 0.001)
+	_set_bus(&"Master", volume)
+	_set_bus(&"Music", music_volume)
+	_set_bus(&"SFX", sfx_volume)
+
+
+static func _set_bus(bus_name: StringName, value: float) -> void:
+	var bus := AudioServer.get_bus_index(bus_name)
+	if bus < 0:
+		return
+	AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(value, 0.0001)))
+	AudioServer.set_bus_mute(bus, value <= 0.001)
 
 
 static func difficulty_name() -> String:

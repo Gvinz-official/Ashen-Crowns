@@ -208,6 +208,9 @@ func _engage_building(delta: float) -> void:
 			if data.attack_range > RANGED_REACH:
 				SpellFx.bolt(world.get_fx_layer(), global_position + Vector2(0, -14), siege.global_position + Vector2(0, -20),
 					Color(1.0, 0.75, 0.4), 0.18)
+				AudioManager.world(&"bolt", world, global_position)
+			else:
+				AudioManager.world(&"hammer", world, siege.global_position)
 			siege.take_damage(get_attack_damage(), self)
 		elif _swing <= 0.0:
 			play(&"idle")
@@ -247,6 +250,10 @@ func _strike() -> void:
 	if data.attack_range > RANGED_REACH and world:
 		SpellFx.bolt(world.get_fx_layer(), global_position + Vector2(0, -14), target.global_position + Vector2(0, -8),
 			Color(1.0, 0.75, 0.4), 0.18)
+		AudioManager.world(&"bolt", world, global_position)
+	elif world:
+		# Claws and fangs of the wild sound different from steel on steel.
+		AudioManager.world(&"creature_hit" if team == Unit.NEUTRAL_TEAM else &"sword_hit", world, target.global_position)
 	target.take_damage(get_attack_damage(), self)
 	if target != null and target.is_dead:
 		_on_target_lost()

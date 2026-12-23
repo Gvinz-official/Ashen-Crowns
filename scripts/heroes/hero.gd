@@ -153,13 +153,16 @@ func use_item(slot: int) -> String:
 	var fx := world.get_fx_layer()
 	match item.use:
 		ItemData.Use.HEAL:
+			AudioManager.world(&"heal", world, global_position)
 			heal(roundi(item.amount))
 			SpellFx.pillar(fx, global_position, Color(0.55, 1.0, 0.45), 0.6)
 		ItemData.Use.MANA:
+			AudioManager.world(&"spell", world, global_position)
 			mana = minf(mana + item.amount, get_max_mana())
 			SpellFx.pillar(fx, global_position, MANA_COLOR, 0.6)
 			mana_changed.emit(self)
 		ItemData.Use.TELEPORT:
+			AudioManager.world(&"spell", world, global_position)
 			SpellFx.ring(fx, global_position, 40.0, Color(0.6, 0.8, 1.0), 0.6)
 			var cell := world.free_cell_near(_home_hall())
 			command_stop()
@@ -223,6 +226,7 @@ func _level_up() -> void:
 	if world:
 		SpellFx.pillar(world.get_fx_layer(), global_position, Color(1.0, 0.85, 0.35), 0.9)
 		FloatingText.spawn(world.get_fx_layer(), global_position + Vector2(0, -10), "Уровень %d!" % level, Color(1.0, 0.9, 0.5))
+		AudioManager.world(&"level_up", world, global_position)
 	leveled_up.emit(self, level)
 
 
@@ -368,6 +372,7 @@ func _perform(ability: AbilityData, unit: Unit, pos: Vector2) -> void:
 	_swing = SWING_SECONDS
 	_anim_time = 0.0
 	play(&"attack")
+	AudioManager.world(&"heal" if ability.effect == AbilityData.Effect.HEAL else &"spell", world, global_position)
 	var fx := world.get_fx_layer()
 	match ability.effect:
 		AbilityData.Effect.STRIKE_STUN:

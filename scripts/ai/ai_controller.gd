@@ -738,6 +738,7 @@ func _manage_diplomacy() -> void:
 
 
 func _declare_war() -> void:
+	AudioManager.ui(&"horn")
 	_warned = false
 	next_attack_time = maxf(next_attack_time, elapsed + profile.war_grace)
 	_diplomacy().set_stance(profile.team, Diplomacy.Stance.WAR, "%s объявляет вам войну! Первая атака — не раньше чем через %d с"

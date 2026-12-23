@@ -241,6 +241,7 @@ func _start_raid(ev: Dictionary) -> bool:
 	ev["cell"] = spot
 	var minutes := elapsed / 60.0
 	ev["count"] = mini(settings.raid_base + floori(minutes / settings.raid_growth_minutes), settings.raid_max)
+	AudioManager.ui(&"horn")
 	_activate(ev, &"warning", settings.raid_warning, "Разведчики видели разбойников: %d идут на ваш город, будут через %d с (место на карте)"
 		% [ev["count"], roundi(settings.raid_warning)])
 	return true
@@ -272,6 +273,7 @@ func _raid_attack(ev: Dictionary) -> void:
 		u.command_attack_move(_hall.global_position)
 		units.append(u)
 	ev["units"] = units
+	AudioManager.ui(&"horn")
 	_activate(ev, &"attack", settings.raid_duration, "Разбойники напали! %d идут на вашу ратушу" % units.size())
 
 

@@ -1,8 +1,8 @@
 class_name MainMenu
 extends Control
 ## The title screen: new game (difficulty, number of rivals), continue (the
-## newest save), load (slots), settings (fullscreen, volume, mouse scheme),
-## quit. Settings are read from and written to user://settings.cfg.
+## newest save), load (slots), settings (fullscreen, master / music / effects
+## volume, mouse scheme), quit. Settings are read from and written to user://settings.cfg.
 ## Esc goes back from a page to the main list.
 
 const GAME_SCENE := "res://scenes/main/main.tscn"
@@ -16,6 +16,10 @@ var _rival_buttons: Dictionary = {}        # int -> Button
 var _load_rows: Dictionary = {}            # slot -> [Label, Button]
 var _volume_slider: HSlider
 var _volume_label: Label
+var _music_slider: HSlider
+var _music_label: Label
+var _sfx_slider: HSlider
+var _sfx_label: Label
 var _fullscreen_box: CheckBox
 var _mouse_buttons: Array[Button] = []
 var _message: Label
@@ -26,6 +30,7 @@ func _ready() -> void:
 	if not GameSettings.loaded:
 		GameSettings.load_file()
 	GameSettings.apply_system()
+	AudioManager.music(&"menu")
 	var bg := TextureRect.new()
 	bg.texture = BACKGROUND
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -86,9 +91,14 @@ func _button(text: String, page: VBoxContainer, id: StringName) -> Button:
 	b.custom_minimum_size = Vector2(340, 40)
 	b.add_theme_font_size_override(&"font_size", 17)
 	UiStyle.style_button(b)
+	b.pressed.connect(_click_sound)
 	page.add_child(b)
 	_buttons[id] = b
 	return b
+
+
+func _click_sound() -> void:
+	AudioManager.ui(&"ui_click")
 
 
 func _page(stack: VBoxContainer, name: StringName, heading: String) -> VBoxContainer:
@@ -151,6 +161,7 @@ func _toggle(text: String, row: HBoxContainer) -> Button:
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.add_theme_font_size_override(&"font_size", 13)
 	UiStyle.style_button(b)
+	b.pressed.connect(_click_sound)
 	row.add_child(b)
 	return b
 
@@ -171,6 +182,7 @@ func _build_load(stack: VBoxContainer) -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override(&"font_size", 12)
 		UiStyle.style_button(b)
+		b.pressed.connect(_click_sound)
 		b.pressed.connect(func() -> void: load_game(slot))
 		row.add_child(b)
 		page.add_child(row)
@@ -188,21 +200,15 @@ func _build_settings(stack: VBoxContainer) -> void:
 		GameSettings.fullscreen = on
 		_settings_changed())
 	page.add_child(_fullscreen_box)
-	var vrow := HBoxContainer.new()
-	vrow.add_child(_label("Громкость", 14, UiStyle.TEXT))
-	_volume_slider = HSlider.new()
-	_volume_slider.min_value = 0.0
-	_volume_slider.max_value = 1.0
-	_volume_slider.step = 0.05
-	_volume_slider.custom_minimum_size = Vector2(170, 20)
-	_volume_slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_volume_slider.value_changed.connect(func(v: float) -> void:
-		GameSettings.volume = v
-		_settings_changed())
-	vrow.add_child(_volume_slider)
-	_volume_label = _label("", 13, UiStyle.TEXT)
-	vrow.add_child(_volume_label)
-	page.add_child(vrow)
+	_volume_slider = _slider_row(page, "Громкость")
+	_volume_label = _volume_slider.get_parent().get_child(2)
+	_volume_slider.value_changed.connect(_on_volume_changed)
+	_music_slider = _slider_row(page, "Музыка")
+	_music_label = _music_slider.get_parent().get_child(2)
+	_music_slider.value_changed.connect(_on_music_changed)
+	_sfx_slider = _slider_row(page, "Эффекты")
+	_sfx_label = _sfx_slider.get_parent().get_child(2)
+	_sfx_slider.value_changed.connect(_on_sfx_changed)
 	page.add_child(_label("Мышь", 14, Color(0.9, 0.8, 0.55)))
 	var mrow := HBoxContainer.new()
 	for left in [false, true]:
@@ -213,6 +219,42 @@ func _build_settings(stack: VBoxContainer) -> void:
 		_mouse_buttons.append(b)
 	page.add_child(mrow)
 	_button("Назад  [Esc]", page, &"back_settings").pressed.connect(func() -> void: show_page(&"main"))
+
+
+## A row: caption, slider 0..1, percent label (the slider's next sibling).
+func _slider_row(page: VBoxContainer, caption: String) -> HSlider:
+	var row := HBoxContainer.new()
+	var cap := _label(caption, 14, UiStyle.TEXT)
+	cap.custom_minimum_size.x = 90
+	row.add_child(cap)
+	var slider := HSlider.new()
+	slider.min_value = 0.0
+	slider.max_value = 1.0
+	slider.step = 0.05
+	slider.custom_minimum_size = Vector2(170, 20)
+	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(slider)
+	var value := _label("", 13, UiStyle.TEXT)
+	value.custom_minimum_size.x = 44
+	row.add_child(value)
+	page.add_child(row)
+	return slider
+
+
+func _on_volume_changed(v: float) -> void:
+	GameSettings.volume = v
+	_settings_changed()
+
+
+func _on_music_changed(v: float) -> void:
+	GameSettings.music_volume = v
+	_settings_changed()
+
+
+func _on_sfx_changed(v: float) -> void:
+	GameSettings.sfx_volume = v
+	_settings_changed()
+	AudioManager.ui(&"coin")   # a sample of the new loudness
 
 
 func _settings_changed() -> void:
@@ -262,6 +304,10 @@ func _refresh_settings() -> void:
 	_fullscreen_box.set_pressed_no_signal(GameSettings.fullscreen)
 	_volume_slider.set_value_no_signal(GameSettings.volume)
 	_volume_label.text = "%d%%" % roundi(GameSettings.volume * 100.0)
+	_music_slider.set_value_no_signal(GameSettings.music_volume)
+	_music_label.text = "%d%%" % roundi(GameSettings.music_volume * 100.0)
+	_sfx_slider.set_value_no_signal(GameSettings.sfx_volume)
+	_sfx_label.text = "%d%%" % roundi(GameSettings.sfx_volume * 100.0)
 	_mouse_buttons[0].set_pressed_no_signal(not GameSettings.left_click_orders)
 	_mouse_buttons[1].set_pressed_no_signal(GameSettings.left_click_orders)
 

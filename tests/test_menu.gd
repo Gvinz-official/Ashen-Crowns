@@ -62,6 +62,16 @@ func _run() -> void:
 	_check(is_equal_approx(GameSettings.volume, 0.35) and GameSettings.left_click_orders, "read back on the next launch")
 	_check(is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Master"))), 0.35),
 		"the volume applies to the sound bus")
+	menu._music_slider.value = 0.2
+	menu._sfx_slider.value = 0.65
+	_check(is_equal_approx(GameSettings.music_volume, 0.2) and is_equal_approx(GameSettings.sfx_volume, 0.65)
+		and menu._music_label.text == "20%" and menu._sfx_label.text == "65%", "music and effects sliders change their volumes")
+	_check(is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Music"))), 0.2)
+		and is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"SFX"))), 0.65),
+		"and reach the Music and SFX buses")
+	GameSettings.load_file()
+	_check(is_equal_approx(GameSettings.music_volume, 0.2) and is_equal_approx(GameSettings.sfx_volume, 0.65),
+		"music and effects volumes are read back too")
 	_key(KEY_ESCAPE)
 	await _frames(1)
 	_check(menu.current_page() == &"main", "Esc goes back to the main page")
@@ -110,10 +120,11 @@ func _run() -> void:
 
 	# --- Broken settings file --------------------------------------------------------------------------
 	var f := FileAccess.open(GameSettings.path, FileAccess.WRITE)
-	f.store_string("[settings]\nvolume=\"loud\"\nrivals=9\ndifficulty=\"impossible\"\n")
+	f.store_string("[settings]\nvolume=\"loud\"\nmusic_volume=7.0\nsfx_volume=-3\nrivals=9\ndifficulty=\"impossible\"\n")
 	f.close()
 	GameSettings.load_file()
-	_check(GameSettings.rivals == 2 and GameSettings.difficulty == &"normal" and GameSettings.volume >= 0.0 and GameSettings.volume <= 1.0,
+	_check(GameSettings.rivals == 2 and GameSettings.difficulty == &"normal" and GameSettings.volume >= 0.0 and GameSettings.volume <= 1.0
+		and GameSettings.music_volume == 1.0 and GameSettings.sfx_volume == 0.0,
 		"odd values in the settings file fall back to safe ones")
 	_clean()
 	_finish()

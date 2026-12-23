@@ -267,7 +267,7 @@ func place_building(scene: PackedScene, center: Vector2i, ledger: ResourceLedger
 	_objects.add_child(building)
 	if not constructed:
 		building.begin_construction()
-	building.constructed.connect(func(b: Building) -> void: building_completed.emit(b))
+	building.constructed.connect(_on_building_constructed)
 	_buildings.append(building)
 	building_placed.emit(building)
 	return building
@@ -290,6 +290,11 @@ func cancel_construction(building: Building) -> bool:
 
 ## A building at 0 health: its cells free up at once, its work stops (no
 ## refunds), the ruin sinks and fades, then the node is freed.
+func _on_building_constructed(building: Building) -> void:
+	AudioManager.world(&"building_complete", self, building.global_position)
+	building_completed.emit(building)
+
+
 func destroy_building(building: Building, source: Unit = null) -> void:
 	if not _buildings.has(building):
 		return
@@ -304,6 +309,7 @@ func destroy_building(building: Building, source: Unit = null) -> void:
 	if diplomacy != null and by_team == Unit.PLAYER_TEAM and diplomacy.get_faction(building.team) != null:
 		diplomacy.change_relation(building.team, -5.0, "Вы разрушаете их здания")
 	SpellFx.ring(_objects, building.global_position, 60.0, Color(0.85, 0.6, 0.35), 0.8)
+	AudioManager.world(&"building_collapse", self, building.global_position)
 	var tween := building.create_tween().set_parallel()
 	tween.tween_property(building, "modulate", Color(0.35, 0.3, 0.28, 0.0), 0.9)
 	tween.tween_property(building, "position:y", building.position.y + 10.0, 0.9)
@@ -457,6 +463,8 @@ func award_bounty(team: int, amount: int, world_pos: Vector2) -> void:
 		return
 	ledger.add(ResourceType.Type.GOLD, amount)
 	bounty_awarded.emit(team, amount, world_pos)
+	if team == Unit.PLAYER_TEAM:
+		AudioManager.ui(&"coin")
 	if team == Unit.PLAYER_TEAM or (fog and fog.is_visible_cell(world_to_cell(world_pos))):
 		FloatingText.spawn(_objects, world_pos, "+%d" % amount, Color(1.0, 0.86, 0.35))
 

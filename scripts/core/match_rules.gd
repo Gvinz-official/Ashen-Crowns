@@ -107,11 +107,13 @@ func _on_hall_damaged(hall: Building, _source: Unit) -> void:
 		if ratio <= level and not _warned_levels.has(level):
 			_warned_levels.append(level)
 			notified.emit("Ратуша в опасности: осталось %d%% прочности! Чините её рабочими" % roundi(ratio * 100.0))
+			AudioManager.ui(&"horn")
 			_last_attack_warning = elapsed
 			return
 	if elapsed - _last_attack_warning >= ATTACK_WARNING_GAP:
 		_last_attack_warning = elapsed
 		notified.emit("Ратуша атакована!")
+		AudioManager.ui(&"horn")
 
 
 func _on_building_destroyed(building: Building, by_team: int) -> void:

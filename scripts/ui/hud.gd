@@ -285,8 +285,13 @@ func _build_top_bar() -> void:
 ## only on the next timer tick), so queues and "cancel" are up to date.
 func _card_button(icon: Texture2D, key: String) -> Button:
 	var button := CommandCard.make_button(icon, key)
+	button.pressed.connect(_click_sound)
 	button.pressed.connect(_refresh_selection, CONNECT_DEFERRED)
 	return button
+
+
+func _click_sound() -> void:
+	AudioManager.ui(&"ui_click")
 
 
 func _build_card_buttons() -> void:

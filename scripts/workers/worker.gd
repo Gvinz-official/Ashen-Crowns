@@ -32,6 +32,15 @@ const GATHER_BONUS_KEYS := {
 	ResourceType.Type.WOOD: "gather_wood",
 	ResourceType.Type.GOLD: "gather_gold",
 }
+## The sound of each gathering blow (axe on wood, pick on ore).
+const GATHER_SOUNDS := {
+	ResourceType.Type.WOOD: &"chop",
+	ResourceType.Type.GOLD: &"mine",
+	ResourceType.Type.STONE: &"mine",
+	ResourceType.Type.IRON: &"mine",
+}
+## Seconds between hammer blows on a building site.
+const HAMMER_INTERVAL := 0.9
 
 var phase: Phase = Phase.IDLE
 var carried_type: ResourceType.Type = ResourceType.Type.WOOD
@@ -50,6 +59,8 @@ var _waiting: bool = false
 var _site: Building          # construction site being built (or repaired)
 ## True while _site is a finished, damaged building being repaired.
 var _repairing: bool = false
+## Seconds to the next hammer blow while building or repairing.
+var _hammer_timer: float = 0.0
 
 @onready var _carry_sprite: Sprite2D = $CarrySprite
 
@@ -293,6 +304,7 @@ func _update_building(delta: float) -> void:
 		phase = Phase.IDLE
 		play(&"idle")
 		return
+	_hammer(delta)
 	if _site.add_build_progress(delta * (1.0 + world.bonus(team, "build_speed"))):
 		notify("Построено: %s" % _site.data.display_name)
 		_leave_site()
@@ -306,11 +318,20 @@ func _update_repair(delta: float) -> void:
 		phase = Phase.IDLE
 		play(&"idle")
 		return
+	_hammer(delta)
 	if not _site.repair(delta * (1.0 + world.bonus(team, "build_speed"))):
 		notify(("Отремонтировано: %s" % _site.data.display_name) if not _site.is_damaged() else "Не хватает ресурсов на ремонт")
 		_leave_site()
 		phase = Phase.IDLE
 		play(&"idle")
+
+
+## A hammer blow now and then on the building site (heard where seen).
+func _hammer(delta: float) -> void:
+	_hammer_timer -= delta
+	if _hammer_timer <= 0.0:
+		_hammer_timer = HAMMER_INTERVAL
+		AudioManager.world(&"hammer", world, _site.global_position)
 
 
 func _start_gathering() -> void:
@@ -352,6 +373,8 @@ func _update_gathering(delta: float) -> void:
 	if taken > 0:
 		carried_type = _gather_type
 		carried_amount += taken
+		if GATHER_SOUNDS.has(_gather_type):
+			AudioManager.world(GATHER_SOUNDS[_gather_type], world, _target.global_position)
 	if _target is GoldMine:
 		# One trip of gold per visit: step out and carry it home.
 		_leave_mine()

@@ -308,6 +308,8 @@ func die() -> void:
 	died.emit(self)
 	_ring.visible = false
 	_bar.queue_redraw()
+	if world:
+		AudioManager.world(&"death", world, global_position)
 	_play_death()
 
 

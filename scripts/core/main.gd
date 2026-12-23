@@ -188,6 +188,7 @@ func _ready() -> void:
 		SaveGame.restore_systems(self, load_data, restored)
 		_hud.show_message("Игра загружена")
 	_world.fog.update_now()
+	AudioManager.music(&"game")
 
 
 ## Announces points of interest the first time a player unit sees them.
@@ -331,6 +332,7 @@ func save_game(slot: String) -> String:
 ## The game is decided: the world freezes under the end screen.
 func _on_game_over(victory: bool, reason: String) -> void:
 	get_tree().paused = true
+	AudioManager.stinger(victory)
 	_hud.show_end_screen(victory, reason, match_rules.get_summary(_hud.game_time))
 
 
@@ -379,6 +381,7 @@ func _on_research_changed(building: Building) -> void:
 	if building.research == null and building.team == Unit.PLAYER_TEAM:
 		var last := _last_research.get(building) as TechData
 		if last and progression.is_researched(last):
+			AudioManager.ui(&"research_done")
 			_hud.show_message(("Новая эпоха: %s!" % Progression.era_name(last.advances_to_era))
 				if last.advances_to_era > 0 else "Изучено: %s" % last.display_name)
 	_last_research[building] = building.research
@@ -395,6 +398,8 @@ func _on_research_requested(building: Building, tech: TechData) -> void:
 
 func _on_unit_trained(_building: Building, unit: Unit) -> void:
 	unit.notified.connect(_hud.show_unit_message)
+	if unit.team == Unit.PLAYER_TEAM:
+		AudioManager.ui(&"unit_trained")
 	if unit is Hero:
 		_on_hero_hired(unit as Hero)
 	else:
