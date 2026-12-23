@@ -32,6 +32,7 @@ func _run() -> void:
 	print("Performance tests")
 	OS.low_processor_usage_mode_sleep_usec = 0
 	var main := (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
+	main.spawn_events = false
 	root.add_child(main)
 	await process_frame
 	await process_frame

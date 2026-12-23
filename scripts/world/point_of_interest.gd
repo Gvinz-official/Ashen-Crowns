@@ -14,6 +14,8 @@ signal discovered(poi: PointOfInterest)
 @export var blocked_cells: Array[Vector2i] = [Vector2i.ZERO]
 
 var cell: Vector2i
+## Map id from the generator, e.g. &"ancient_ruins" (world events use it).
+var id: StringName
 var is_discovered: bool = false
 
 

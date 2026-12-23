@@ -119,7 +119,29 @@ func _draw() -> void:
 		var p := cell_to_minimap(_world.world_to_cell_f(unit.global_position) + Vector2(0.5, 0.5))
 		draw_rect(Rect2(p - Vector2(1, 1), Vector2(2, 2)),
 			OWN_UNIT if unit.team == Unit.PLAYER_TEAM else _faction_color(unit.team, ENEMY_UNIT))
+	_draw_event_marks()
 	_draw_camera_frame()
+
+
+var _events: WorldEvents
+
+
+func bind_events(events: WorldEvents) -> void:
+	_events = events
+
+
+## Running world events: a pulsing ring in the event's colour (milestone 7.4).
+func _draw_event_marks() -> void:
+	if _events == null:
+		return
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 180.0)
+	for ev in _events.active:
+		if ev["cell"] == Vector2i(-1, -1):
+			continue
+		var p := cell_to_minimap(Vector2(ev["cell"]) + Vector2(0.5, 0.5))
+		var c: Color = WorldEvents.KIND_COLORS[ev["kind"]]
+		draw_arc(p, 4.0 + 3.0 * pulse, 0.0, TAU, 16, Color(c, 0.9), 1.5)
+		draw_circle(p, 1.5, c)
 
 
 ## Other factions by stance: hostile `enemy`, truce gold, allies blue.

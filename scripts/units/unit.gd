@@ -235,6 +235,11 @@ func _tick_buffs(delta: float) -> void:
 		_bar.queue_redraw()
 
 
+## Pixels per second with buffs ("speed_pct", e.g. -35 in an ash storm).
+func get_move_speed() -> float:
+	return data.move_speed * maxf(1.0 + buff_total("speed_pct") / 100.0, 0.2)
+
+
 ## Experience a hero earns for killing this unit (stage Э4).
 func get_xp_value() -> int:
 	return data.xp_reward if data.xp_reward > 0 else roundi(get_max_health() * 0.4)
@@ -504,7 +509,7 @@ func _separate(delta: float) -> void:
 
 
 func _step_along_path(delta: float) -> void:
-	var remaining := data.move_speed * delta
+	var remaining := get_move_speed() * delta
 	while remaining > 0.0 and _path_index < _path.size():
 		var target := _path[_path_index]
 		# The map changed under the path (e.g. a new building): re-plan once.

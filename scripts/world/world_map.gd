@@ -109,6 +109,7 @@ func _spawn_poi(entry: Dictionary) -> void:
 		return
 	var poi := scene.instantiate() as PointOfInterest
 	poi.cell = entry.cell
+	poi.id = entry.id
 	poi.position = cell_to_world(poi.cell)
 	_objects.add_child(poi)
 	_pois.append(poi)
@@ -116,6 +117,13 @@ func _spawn_poi(entry: Dictionary) -> void:
 		var c: Vector2i = poi.cell + offset
 		_remove_prop_at(c)
 		nav.set_blocked(c, true)
+
+
+func get_poi(id: StringName) -> PointOfInterest:
+	for poi in _pois:
+		if poi.id == id:
+			return poi
+	return null
 
 
 func get_pois() -> Array[PointOfInterest]:

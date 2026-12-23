@@ -177,7 +177,7 @@ func _strike() -> void:
 ## false if the next step would enter a blocked cell (use pathing instead).
 func _step_towards(point: Vector2, delta: float) -> bool:
 	var dir := (point - global_position).normalized()
-	var next := global_position + dir * data.move_speed * delta
+	var next := global_position + dir * get_move_speed() * delta
 	var cell := world.world_to_cell(next)
 	if not world.nav.is_walkable(cell):
 		return false

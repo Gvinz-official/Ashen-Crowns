@@ -68,6 +68,7 @@ func _poi(id_name: String) -> PointOfInterest:
 func _run() -> void:
 	print("Milestone 5 tests")
 	_main = (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
+	_main.spawn_events = false   # world events have test_events.gd
 	_main.spawn_rival = false   # this suite tests other systems; the AI has test_ai.gd
 	_main.spawn_creeps = false   # camps at the expansion mines have test_creeps.gd
 	root.add_child(_main)

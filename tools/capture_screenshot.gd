@@ -10,7 +10,8 @@ extends SceneTree
 ## creep camp, the camera looks at it and its first creature is selected;
 ## heroes | altar — an altar beside the hall, both heroes (levels 4 and 3,
 ## abilities learned) and the knight or the altar selected (stage Э4);
-## diplomacy — two gifts sent and the diplomacy window open (7.3).
+## diplomacy — two gifts sent and the diplomacy window open (7.3);
+## events — a raid warning and the refugees' question (7.4).
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -57,6 +58,11 @@ func _run() -> void:
 			rival._last_gift = -INF
 			rival.receive_gift(ResourceType.Type.WOOD, 100, ledger)
 			(main.get_node("HUD") as HUD).toggle_diplomacy()
+		"events":
+			var events: WorldEvents = main.events
+			events.elapsed = 1000.0
+			events.start_event(&"raid")
+			events.start_event(&"refugees")
 		"heroes", "altar":
 			var shown := await _spawn_heroes(main, world)
 			focus = world.world_to_cell(shown[0].global_position) - world.get_center_cell() + Vector2i(0, 2)

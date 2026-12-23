@@ -60,6 +60,7 @@ func _squad(near: Vector2i, count: int, team: int = Unit.PLAYER_TEAM) -> Array[S
 func _run() -> void:
 	print("Creep camp tests (stage Э3)")
 	_main = (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
+	_main.spawn_events = false   # world events have test_events.gd
 	_main.spawn_rival = false
 	root.add_child(_main)
 	await process_frame

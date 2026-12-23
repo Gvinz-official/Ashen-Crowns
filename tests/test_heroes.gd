@@ -109,6 +109,7 @@ func _ability(hero: Hero, index: int) -> AbilityData:
 func _run() -> void:
 	print("Hero tests (stage Э4)")
 	_main = (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
+	_main.spawn_events = false   # world events have test_events.gd
 	_main.spawn_rival = false
 	_main.spawn_creeps = false
 	root.add_child(_main)

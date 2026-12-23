@@ -44,6 +44,10 @@ signal hero_focus_requested(hero: Hero)
 ## A button of the diplomacy window: &"gift_gold", &"gift_wood", &"truce",
 ## &"alliance", &"war", &"break", &"accept", &"decline" (milestone 7.3).
 signal diplomacy_requested(action: StringName)
+## The player answered a question event (milestone 7.4).
+signal event_answered(event: Dictionary, accept: bool)
+## A click on an event in the list: look at its place.
+signal event_focus_requested(cell: Vector2i)
 
 const ICON_DIR := "res://assets/ui/commands/%s.png"
 ## Unit orders: [id, icon, hotkey, title, description, slot].
@@ -141,6 +145,12 @@ var _rival: AIController
 var _diplo_button: Button
 var _diplo_panel: PanelContainer
 var _diplo_widgets: Dictionary = {}   # name -> Control
+# World events.
+var _events: WorldEvents
+var _event_list: VBoxContainer
+var _event_buttons: Array[Button] = []
+var _choice_panel: PanelContainer
+var _choice_event: Dictionary = {}
 static var _icon_cache: Dictionary = {}
 
 @onready var _resource_bar: HBoxContainer = %ResourceBar
@@ -967,6 +977,7 @@ func _process(delta: float) -> void:
 		_refresh_era()
 		_refresh_hero_bar()
 		_refresh_diplomacy()
+		_refresh_events()
 
 
 func _refresh_info() -> void:
@@ -1444,3 +1455,125 @@ func _refresh_diplomacy() -> void:
 	(_diplo_widgets[&"alliance"] as Button).visible = stance == Diplomacy.Stance.TRUCE
 	(_diplo_widgets[&"break"] as Button).visible = stance == Diplomacy.Stance.ALLIANCE
 	(_diplo_widgets[&"war"] as Button).visible = stance != Diplomacy.Stance.WAR
+
+
+# --- World events (milestone 7.4) -----------------------------------------------------------
+
+## Event list in the top-right corner, the question window, minimap marks.
+func bind_events(events: WorldEvents) -> void:
+	_events = events
+	minimap.bind_events(events)
+	_event_list = VBoxContainer.new()
+	_event_list.name = "EventList"
+	_event_list.add_theme_constant_override(&"separation", 2)
+	_event_list.anchor_left = 1.0
+	_event_list.anchor_right = 1.0
+	_event_list.offset_left = -300.0
+	_event_list.offset_right = -6.0
+	_event_list.offset_top = 66.0   # below the toast line
+	_event_list.alignment = BoxContainer.ALIGNMENT_BEGIN
+	add_child(_event_list)
+	_build_choice_panel()
+	events.choice_requested.connect(_show_choice)
+	events.event_started.connect(func(_e: Dictionary) -> void: _refresh_events())
+	events.event_ended.connect(func(e: Dictionary) -> void:
+		if e == _choice_event:
+			_choice_panel.visible = false
+			_choice_event = {}
+		_refresh_events())
+
+
+func _build_choice_panel() -> void:
+	_choice_panel = PanelContainer.new()
+	_choice_panel.name = "EventChoice"
+	_choice_panel.add_theme_stylebox_override(&"panel", UiStyle.console_box())
+	_choice_panel.custom_minimum_size = Vector2(420, 0)
+	_choice_panel.position = Vector2(get_viewport().get_visible_rect().size.x / 2.0 - 210.0, 150)
+	_choice_panel.visible = false
+	add_child(_choice_panel)
+	var box := VBoxContainer.new()
+	box.name = "Box"
+	box.add_theme_constant_override(&"separation", 8)
+	_choice_panel.add_child(box)
+	var title := _diplo_label("", 16, Color(0.6, 0.78, 1.0))
+	title.name = "Title"
+	box.add_child(title)
+	var text := _diplo_label("", 13, UiStyle.TEXT)
+	text.name = "Text"
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.custom_minimum_size.x = 400
+	box.add_child(text)
+	var row := HBoxContainer.new()
+	row.name = "Buttons"
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	for accept in [true, false]:
+		var b := _diplo_action_button("", &"")
+		b.name = "Accept" if accept else "Decline"
+		b.pressed.connect(func() -> void: _answer_choice(accept))
+		row.add_child(b)
+	box.add_child(row)
+
+
+func _show_choice(ev: Dictionary) -> void:
+	_choice_event = ev
+	(_choice_panel.get_node(^"Box/Title") as Label).text = ev["title"]
+	(_choice_panel.get_node(^"Box/Text") as Label).text = ev["text"]
+	(_choice_panel.get_node(^"Box/Buttons/Accept") as Button).text = ev.get("accept", "Да")
+	(_choice_panel.get_node(^"Box/Buttons/Decline") as Button).text = ev.get("decline", "Нет")
+	_choice_panel.visible = true
+
+
+func _answer_choice(accept: bool) -> void:
+	if _choice_event.is_empty():
+		return
+	var ev := _choice_event
+	_choice_event = {}
+	_choice_panel.visible = false
+	event_answered.emit(ev, accept)
+
+
+func is_choice_open() -> bool:
+	return _choice_panel != null and _choice_panel.visible
+
+
+func get_choice_button(accept: bool) -> Button:
+	return _choice_panel.get_node(^"Box/Buttons/Accept" if accept else ^"Box/Buttons/Decline")
+
+
+## One line per running event: title, what happens, time left.
+func _refresh_events() -> void:
+	if _events == null:
+		return
+	var list := _events.active
+	while _event_buttons.size() < list.size():
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		b.add_theme_font_size_override(&"font_size", 13)
+		UiStyle.style_button(b)
+		var index := _event_buttons.size()
+		b.pressed.connect(func() -> void:
+			if index < _events.active.size() and _events.active[index]["cell"] != Vector2i(-1, -1):
+				event_focus_requested.emit(_events.active[index]["cell"]))
+		_event_list.add_child(b)
+		_event_buttons.append(b)
+	for i in _event_buttons.size():
+		var b := _event_buttons[i]
+		b.visible = i < list.size()
+		if not b.visible:
+			continue
+		var ev := list[i]
+		var t: float = ev["time"]
+		var when := "" if is_inf(t) else "  %d:%02d" % [int(t) / 60, int(t) % 60]
+		var phase: String = {&"warning": "скоро", &"attack": "идёт", &"storm": "идёт", &"choice": "ждёт ответа"}.get(ev["phase"], "")
+		b.text = "%s%s%s" % [ev["title"], " — " + phase if phase != "" else "", when]
+		b.add_theme_color_override(&"font_color", WorldEvents.KIND_COLORS[ev["kind"]])
+		b.tooltip_text = ev["text"] + "\nЩелчок — показать место"
+
+
+func get_event_lines() -> PackedStringArray:
+	var lines: PackedStringArray = []
+	for b in _event_buttons:
+		if b.visible:
+			lines.append(b.text)
+	return lines

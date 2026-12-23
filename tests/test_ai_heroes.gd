@@ -54,6 +54,7 @@ func _spawn_near(cell: Vector2i, count: int, team: int) -> Array[Soldier]:
 func _run() -> void:
 	print("AI hero tests (stage Э4)")
 	_main = (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
+	_main.spawn_events = false   # world events have test_events.gd
 	root.add_child(_main)
 	await process_frame
 	await process_frame

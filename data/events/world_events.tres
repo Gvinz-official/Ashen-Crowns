@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="WorldEventSettings" format=3]
+
+[ext_resource type="Script" path="res://scripts/events/world_event_settings.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+first_event_time = 180.0
+interval_min = 150.0
+interval_max = 240.0
+weights = Dictionary[StringName, float]({&"raid": 3.0, &"village_wolves": 2.0, &"ruins_guardians": 3.0, &"gold_vein": 2.0, &"ash_storm": 1.5, &"refugees": 2.0, &"alliance_request": 2.0})
+min_times = Dictionary[StringName, float]({&"raid": 300.0, &"village_wolves": 180.0, &"ruins_guardians": 360.0, &"gold_vein": 240.0, &"ash_storm": 240.0, &"refugees": 180.0, &"alliance_request": 240.0})
+cooldowns = Dictionary[StringName, float]({&"raid": 420.0, &"village_wolves": 480.0, &"gold_vein": 600.0, &"ash_storm": 480.0, &"refugees": 600.0, &"alliance_request": 480.0})
+raid_warning = 45.0
+raid_base = 3
+raid_growth_minutes = 6.0
+raid_max = 8
+raid_duration = 240.0
+raid_distance = 30
+village_time = 240.0
+village_reward = Dictionary[int, int]({4: 150, 0: 100})
+ruins_reward = Dictionary[int, int]({4: 300, 0: 150})
+vein_gold = 1500
+storm_warning = 30.0
+storm_duration = 60.0
+storm_speed_pct = -35.0
+choice_time = 45.0
+refugees = 3
+request_wood = 100
+request_help_relation = 12.0
+request_refuse_relation = -4.0

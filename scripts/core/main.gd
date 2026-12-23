@@ -23,6 +23,7 @@ const CAMP_DISTANCE := 4
 ## Mines this close to a Town Hall are home ground (no camp next to a base).
 const HOME_MINE_RADIUS := 12
 const RIVAL_PROFILE := preload("res://data/ai/stone_alliance.tres")
+const EVENT_SETTINGS := preload("res://data/events/world_events.tres")
 ## The rival settlement: this far from the centre towards its region anchor.
 const RIVAL_DISTANCE := 0.55
 ## Starting layout: scene and offset (cells) from the map centre.
@@ -124,6 +125,17 @@ func _ready() -> void:
 	if rival != null:
 		diplomacy.register_faction(rival)
 		_hud.bind_diplomacy(diplomacy, rival)
+	events = WorldEvents.new()
+	events.name = "WorldEvents"
+	events.process_mode = Node.PROCESS_MODE_PAUSABLE
+	add_child(events)
+	events.setup(_world, _ledger, _town_hall, rival, EVENT_SETTINGS)
+	events.scheduling = spawn_events
+	events.notified.connect(_hud.show_message)
+	_hud.bind_events(events)
+	_hud.event_answered.connect(func(ev: Dictionary, accept: bool) -> void: events.answer(ev, accept))
+	_hud.event_focus_requested.connect(func(cell: Vector2i) -> void:
+		_camera.global_position = _camera.clamp_to_bounds(_world.cell_to_world(cell)))
 	if spawn_creeps:
 		_spawn_mine_camps()
 
@@ -176,6 +188,10 @@ var progression: Progression
 @export var spawn_rival: bool = true
 ## false: no creep camps at the expansion mines (older test suites).
 @export var spawn_creeps: bool = true
+## false: world events never start on their own (older test suites).
+@export var spawn_events: bool = true
+## Random events, threats and requests (milestone 7.4).
+var events: WorldEvents
 
 
 ## The Stone Alliance settles in the Iron Mountains, on a spot the player
