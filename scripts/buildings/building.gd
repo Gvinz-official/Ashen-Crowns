@@ -432,6 +432,54 @@ func _process(delta: float) -> void:
 	unit_trained.emit(self, unit)
 
 
+# --- Item shop ---------------------------------------------------------------------------
+
+## A hero must stand this close to the shop (world pixels) to buy.
+const SHOP_RANGE := 320.0
+
+
+func can_sell() -> bool:
+	return is_constructed and not is_destroyed and not data.sells.is_empty()
+
+
+## The living hero of this team nearest to the shop, within SHOP_RANGE.
+func find_customer() -> Hero:
+	var best: Hero = null
+	if _world == null:
+		return null
+	for h in _world.get_heroes(team, false):
+		var d := distance_from(h.global_position)
+		if d <= SHOP_RANGE and (best == null or d < distance_from(best.global_position)):
+			best = h
+	return best
+
+
+func get_buy_error(item: ItemData) -> String:
+	if not can_sell() or not data.sells.has(item):
+		return "Здесь этого не продают"
+	var hero := find_customer()
+	if hero == null:
+		return "Подведите героя к лавке"
+	if not hero.has_free_slot():
+		return "Инвентарь героя полон"
+	var cost: Dictionary[ResourceType.Type, int] = {ResourceType.Type.GOLD: item.cost}
+	if not _ledger.can_afford(cost):
+		return "Не хватает: %s" % _ledger.describe_shortfall(cost)
+	return ""
+
+
+## Sells `item` to the nearest hero. Returns "" or why not.
+func buy(item: ItemData) -> String:
+	var error := get_buy_error(item)
+	if error != "":
+		return error
+	var cost: Dictionary[ResourceType.Type, int] = {ResourceType.Type.GOLD: item.cost}
+	if not _ledger.try_spend(cost):
+		return "Не хватает золота"
+	find_customer().add_item(item)
+	return ""
+
+
 # --- Revival (altar, stage Э4) -------------------------------------------------------
 
 func can_revive() -> bool:

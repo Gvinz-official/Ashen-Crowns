@@ -53,6 +53,9 @@ signal event_focus_requested(cell: Vector2i)
 signal end_screen_closed
 ## Game menu (F10) and quick keys F5 / F9: save or load `slot` (GDD 16).
 signal save_requested(slot: String)
+## Item shop: buy `item` at `building`; use the item in a hero's `slot`.
+signal buy_requested(building: Building, item: ItemData)
+signal item_use_requested(hero: Hero, slot: int)
 signal load_requested(slot: String)
 
 const ICON_DIR := "res://assets/ui/commands/%s.png"
@@ -120,6 +123,10 @@ var _build_buttons: Array[Button] = []
 var _train_buttons: Array[Button] = []
 var _research_buttons: Array[Button] = []
 var _research_techs: Array[TechData] = []
+var _shop_buttons: Array[Button] = []
+var _inventory_row: HBoxContainer
+var _inventory_buttons: Array[Button] = []
+var _inventory_hero: Hero
 var _back_button: Button
 var _cancel_button: Button            # cancels research or the last queued unit
 var _cancel_build_button: Button
@@ -211,6 +218,7 @@ func _exit_tree() -> void:
 	pool.append_array(_ability_buttons)
 	pool.append_array(_learn_buttons)
 	pool.append_array(_revive_buttons)
+	pool.append_array(_shop_buttons)
 	pool.append_array(_orders.values())
 	pool.append_array(_build_buttons)
 	pool.append_array(_train_buttons)
@@ -606,7 +614,10 @@ func _card_layout() -> Dictionary:
 				if _research_shown(_research_techs[i]):
 					layout[slot] = _research_buttons[i]
 					slot += 1
-			layout[LAST_SLOT] = _cancel_button
+			for i in _shop_buttons.size():
+				layout[i] = _shop_buttons[i]
+			if _shop_buttons.is_empty():
+				layout[LAST_SLOT] = _cancel_button
 		return layout
 	var units := _own_units()
 	if units.is_empty():
@@ -677,19 +688,26 @@ func _on_cancel_pressed() -> void:
 func _refresh_trainer() -> void:
 	var trainer: Building = null
 	var b := _own_building()
-	if b != null and b.is_constructed and (b.can_train() or b.can_research()):
+	if b != null and b.is_constructed and (b.can_train() or b.can_research() or b.can_sell()):
 		trainer = b
 	if trainer == _trainer:
 		return
 	_trainer = trainer
 	_card.show_buttons({})   # the old buttons leave the card before they are freed
-	for button in _train_buttons + _research_buttons:
+	for button in _train_buttons + _research_buttons + _shop_buttons:
 		button.queue_free()
 	_train_buttons.clear()
 	_research_buttons.clear()
 	_research_techs.clear()
+	_shop_buttons.clear()
 	if _trainer == null:
 		return
+	if _trainer.can_sell():
+		for item: ItemData in _trainer.data.sells:
+			var button := _card_button(item.icon, item.hotkey)
+			var shop := _trainer
+			button.pressed.connect(func() -> void: buy_requested.emit(shop, item))
+			_shop_buttons.append(button)
 	if _trainer.can_train():
 		for scene: PackedScene in _trainer.data.trains:
 			var unit := Building.unit_data_of(scene)
@@ -727,6 +745,15 @@ func _refresh_production_buttons() -> void:
 		_research_buttons[i].disabled = error != ""
 		_research_buttons[i].tooltip_text = "%s\n%s  ·  %.0f с\n%s" % [_title(tech.display_name, tech.hotkey),
 			_format_cost(tech.cost), tech.research_time, tech.description] + ("" if error == "" else "\n" + error)
+	if _trainer.can_sell():
+		var customer := _trainer.find_customer()
+		for i in _shop_buttons.size():
+			var item: ItemData = _trainer.data.sells[i]
+			var error := _trainer.get_buy_error(item)
+			_shop_buttons[i].disabled = error != ""
+			_shop_buttons[i].tooltip_text = "%s\n%d золота%s\n%s" % [_title(item.display_name, item.hotkey), item.cost,
+				"  ·  расходуется" if item.is_consumable() else "", item.description] + (
+				"" if error == "" else "\n" + error) + ("\nКупит: %s" % customer.get_display_name() if customer else "")
 	for i in _revive_buttons.size():
 		var hero := _revive_heroes[i]
 		var error := _trainer.get_revive_error(hero)
@@ -756,6 +783,7 @@ func _refresh_selection() -> void:
 		_group_grid.visible = false
 		_mana_row.visible = false
 		_xp_row.visible = false
+		_inventory_row.visible = false
 		return
 	if _selection.size() == 1:
 		_show_single(_selection[0])
@@ -801,6 +829,7 @@ func _show_single(node: Node2D) -> void:
 	if not node is Hero:
 		_mana_row.visible = false
 		_xp_row.visible = false
+		_inventory_row.visible = false
 	_refresh_production_panel()
 
 
@@ -840,6 +869,12 @@ func _refresh_production_panel() -> void:
 	var researches := _trainer.can_research()
 	_research_label.visible = researches
 	_research_progress.visible = researches and _trainer.research != null
+	if _trainer.can_sell():
+		var customer := _trainer.find_customer()
+		_research_label.visible = true
+		_research_label.text = ("Покупатель: %s (свободных ячеек: %d)" % [customer.get_display_name(), customer.inventory.count(null)]
+			if customer else "Подведите героя к лавке, чтобы купить")
+		return
 	if _trainer.can_revive() and (_trainer.reviving != null or not _revive_heroes.is_empty()):
 		_research_label.visible = true
 		_research_progress.visible = _trainer.reviving != null
@@ -862,6 +897,7 @@ func _refresh_production_panel() -> void:
 
 
 func _show_group() -> void:
+	_inventory_row.visible = false
 	_mana_row.visible = false
 	_xp_row.visible = false
 	_portrait_slot.visible = false
@@ -1057,6 +1093,24 @@ func _build_hero_widgets() -> void:
 	_xp_bar = xp[1]
 	_xp_label = xp[2]
 	_xp_bar.custom_minimum_size.y = 6
+	_inventory_row = HBoxContainer.new()
+	_inventory_row.add_theme_constant_override(&"separation", 3)
+	_inventory_row.visible = false
+	for i in Hero.INVENTORY_SIZE:
+		var b := Button.new()
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(30, 30)
+		b.expand_icon = true
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		UiStyle.style_button(b)
+		var slot := i
+		b.pressed.connect(func() -> void:
+			if is_instance_valid(_inventory_hero):
+				item_use_requested.emit(_inventory_hero, slot))
+		_inventory_row.add_child(b)
+		_inventory_buttons.append(b)
+	_details.add_child(_inventory_row)
+	_details.move_child(_inventory_row, _health_row.get_index() + 3)
 	_hero_bar = VBoxContainer.new()
 	_hero_bar.name = "HeroBar"
 	_hero_bar.position = Vector2(6, 38)
@@ -1096,6 +1150,15 @@ func _show_hero_details(hero: Hero) -> void:
 	_xp_row.visible = true
 	_xp_bar.value = hero.get_xp_ratio()
 	_xp_label.text = "Опыт %s" % hero.get_xp_text()
+	_inventory_hero = hero
+	_inventory_row.visible = true
+	for i in Hero.INVENTORY_SIZE:
+		var item: ItemData = hero.inventory[i]
+		var b := _inventory_buttons[i]
+		b.icon = item.icon if item else null
+		b.disabled = item == null or hero.team != Unit.PLAYER_TEAM
+		b.tooltip_text = ("%s\n%s%s" % [item.display_name, item.description, "\nЩелчок — использовать" if item.is_consumable() else ""]
+			if item else "Пустая ячейка")
 
 
 ## The hero whose abilities are on the card: the first own living hero of
@@ -1793,3 +1856,15 @@ func get_menu_row(slot: String) -> Array:
 	if _menu_panel == null:
 		_build_menu()
 	return _menu_rows.get(slot, [])
+
+
+func get_shop_button(index: int) -> Button:
+	return _shop_buttons[index]
+
+
+func get_inventory_button(slot: int) -> Button:
+	return _inventory_buttons[slot]
+
+
+func is_inventory_visible() -> bool:
+	return _inventory_row.visible

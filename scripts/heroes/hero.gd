@@ -21,6 +21,8 @@ signal mana_changed(hero: Hero)
 signal ability_learned(hero: Hero, ability: AbilityData)
 signal ability_cast(hero: Hero, ability: AbilityData)
 signal revived(hero: Hero)
+## An item was added, used up or moved (item shop).
+signal inventory_changed(hero: Hero)
 
 const MAX_LEVEL := 10
 const ULTIMATE_LEVEL := 6
@@ -34,6 +36,8 @@ const XP_RANGE := 600.0
 const CREEP_XP_FACTOR: Array[float] = [1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.35, 0.3, 0.25]
 const AURA_INTERVAL := 0.5
 const MANA_COLOR := Color(0.35, 0.55, 1.0)
+## Inventory slots, like in classic hero RTS games.
+const INVENTORY_SIZE := 6
 
 var level: int = 1
 var experience: int = 0
@@ -43,6 +47,8 @@ var mana: float = 0.0
 var proper_name: String = ""
 ## AbilityData -> learned level (0 = not learned).
 var ability_levels: Dictionary = {}
+## Items carried: ItemData or null per slot.
+var inventory: Array = [null, null, null, null, null, null]
 
 var _cooldowns: Dictionary = {}      # AbilityData -> seconds left
 var _aura_timer: float = 0.0
@@ -79,15 +85,99 @@ func get_title() -> String:
 # --- Stats ---------------------------------------------------------------------------
 
 func get_max_health() -> int:
-	return super.get_max_health() + hero_data().health_per_level * (level - 1)
+	return super.get_max_health() + hero_data().health_per_level * (level - 1) + roundi(_item_stat(&"health"))
 
 
 func _base_damage() -> float:
-	return data.attack_damage + hero_data().damage_per_level * (level - 1)
+	return data.attack_damage + hero_data().damage_per_level * (level - 1) + _item_stat(&"damage")
 
 
 func _base_armor() -> int:
-	return data.armor + floori(hero_data().armor_per_level * (level - 1))
+	return data.armor + floori(hero_data().armor_per_level * (level - 1)) + roundi(_item_stat(&"armor"))
+
+
+# --- Inventory (item shop) --------------------------------------------------------------
+
+## Sum of a passive stat over the carried items.
+func _item_stat(stat: StringName) -> float:
+	var total := 0.0
+	for item: ItemData in inventory:
+		if item != null:
+			total += float(item.get(stat))
+	return total
+
+
+func has_free_slot() -> bool:
+	return inventory.has(null)
+
+
+## Puts `item` in the first free slot. Returns false when the bag is full.
+func add_item(item: ItemData) -> bool:
+	var slot := inventory.find(null)
+	if slot < 0:
+		return false
+	inventory[slot] = item
+	refresh_stats()
+	inventory_changed.emit(self)
+	return true
+
+
+## Why the item in `slot` cannot be used now, or "".
+func get_use_error(slot: int) -> String:
+	var item: ItemData = inventory[slot] if slot >= 0 and slot < INVENTORY_SIZE else null
+	if item == null:
+		return "Ячейка пуста"
+	if is_dead:
+		return "Герой пал"
+	match item.use:
+		ItemData.Use.NONE:
+			return "%s действует постоянно" % item.display_name
+		ItemData.Use.HEAL:
+			if health >= get_max_health():
+				return "Здоровье и так полное"
+		ItemData.Use.MANA:
+			if mana >= get_max_mana():
+				return "Мана и так полная"
+		ItemData.Use.TELEPORT:
+			if _home_hall() == null:
+				return "Некуда возвращаться"
+	return ""
+
+
+## Uses the consumable in `slot`. Returns "" or why not.
+func use_item(slot: int) -> String:
+	var error := get_use_error(slot)
+	if error != "":
+		return error
+	var item: ItemData = inventory[slot]
+	var fx := world.get_fx_layer()
+	match item.use:
+		ItemData.Use.HEAL:
+			heal(roundi(item.amount))
+			SpellFx.pillar(fx, global_position, Color(0.55, 1.0, 0.45), 0.6)
+		ItemData.Use.MANA:
+			mana = minf(mana + item.amount, get_max_mana())
+			SpellFx.pillar(fx, global_position, MANA_COLOR, 0.6)
+			mana_changed.emit(self)
+		ItemData.Use.TELEPORT:
+			SpellFx.ring(fx, global_position, 40.0, Color(0.6, 0.8, 1.0), 0.6)
+			var cell := world.free_cell_near(_home_hall())
+			command_stop()
+			_cell = cell
+			global_position = world.cell_to_world(cell)
+			SpellFx.pillar(fx, global_position, Color(0.6, 0.8, 1.0), 0.8)
+	inventory[slot] = null
+	refresh_stats()
+	inventory_changed.emit(self)
+	return ""
+
+
+## The team's Town Hall (or its faction's capital), for the return scroll.
+func _home_hall() -> Building:
+	for b in world.get_buildings():
+		if b.team == team and b.is_constructed and not b.is_destroyed and b.data.population_capacity > 0 and not b.data.trains.is_empty():
+			return b
+	return null
 
 
 func get_max_mana() -> int:
@@ -364,7 +454,7 @@ func _process(delta: float) -> void:
 			_health_carry -= int(_health_carry)
 	var max_mana := get_max_mana()
 	if mana < max_mana:
-		mana = minf(mana + hero_data().mana_regen * delta, max_mana)
+		mana = minf(mana + (hero_data().mana_regen + _item_stat(&"mana_regen")) * delta, max_mana)
 	for a: AbilityData in _cooldowns.keys():
 		_cooldowns[a] = maxf(_cooldowns[a] - delta, 0.0)
 	_aura_timer -= delta

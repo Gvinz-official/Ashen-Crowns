@@ -15,7 +15,8 @@ extends SceneTree
 ## siege — your swordsmen storm the rival's Town Hall (its health shown);
 ## victory — the rival's Town Hall has fallen, the end screen is up;
 ## menu — the game menu (F10) with a save in slot 1 (a separate folder);
-## ashen — the Ashen Order's town revealed, a fire priest selected.
+## ashen — the Ashen Order's town revealed, a fire priest selected;
+## shop — a Merchant's Stall and a hero carrying items, the hero selected.
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -67,6 +68,23 @@ func _run() -> void:
 			events.elapsed = 1000.0
 			events.start_event(&"raid")
 			events.start_event(&"refugees")
+		"shop":
+			var ledger: ResourceLedger = main.get_node("ResourceLedger")
+			ledger.add(ResourceType.Type.GOLD, 2000)
+			var hall := world.get_building_at(world.get_center_cell())
+			var data: BuildingData = load("res://data/buildings/merchant_stall.tres")
+			var spot := Vector2i(-1, -1)
+			for r in range(4, 12):
+				for dx in range(-r, r + 1):
+					var c := world.get_center_cell() + Vector2i(dx, r)
+					if spot.x < 0 and world.can_place(data, c):
+						spot = c
+			var shop := world.place_building(load("res://scenes/buildings/merchant_stall.tscn"), spot, ledger)
+			var hero := world.spawn_unit(preload("res://scenes/heroes/ash_knight.tscn"), world.free_cell_near(shop), Unit.PLAYER_TEAM) as Hero
+			for item in ["sword_steel", "shield_guard", "potion_health", "scroll_home"]:
+				shop.buy(load("res://data/items/%s.tres" % item))
+			focus = shop.center_cell - world.get_center_cell()
+			selection.select(hero)
 		"ashen":
 			var ashen: AIController = main.rivals[1]
 			for c in world.nav.walkable_cells_around(world.nav.nearest_walkable(ashen.hall.center_cell + Vector2i(4, 5), 3), 2):

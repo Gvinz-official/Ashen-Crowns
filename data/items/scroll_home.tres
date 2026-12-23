@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/heroes/item_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui/items/scroll_home.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Свиток возвращения"
+description = "Прочесть: герой мгновенно возвращается к своей ратуше."
+hotkey = "C"
+icon = ExtResource("2_icon")
+cost = 120
+use = 3
+amount = 0.0

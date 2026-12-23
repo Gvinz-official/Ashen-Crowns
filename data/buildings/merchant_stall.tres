@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="BuildingData" format=3]
+
+[ext_resource type="Script" path="res://scripts/buildings/building_data.gd" id="1_data"]
+[ext_resource type="Resource" path="res://data/items/potion_health.tres" id="i0"]
+[ext_resource type="Resource" path="res://data/items/potion_mana.tres" id="i1"]
+[ext_resource type="Resource" path="res://data/items/scroll_home.tres" id="i2"]
+[ext_resource type="Resource" path="res://data/items/sword_steel.tres" id="i3"]
+[ext_resource type="Resource" path="res://data/items/shield_guard.tres" id="i4"]
+[ext_resource type="Resource" path="res://data/items/amulet_life.tres" id="i5"]
+[ext_resource type="Resource" path="res://data/items/ring_clarity.tres" id="i6"]
+
+[resource]
+script = ExtResource("1_data")
+display_name = "Лавка торговца"
+hotkey = "Y"
+description = "Продаёт предметы героям: подведите героя к лавке."
+buildable = true
+cost = Dictionary[int, int]({4: 130, 0: 40})
+build_time = 25.0
+footprint = Vector2i(2, 2)
+sells = Array[Resource]([ExtResource("i0"), ExtResource("i1"), ExtResource("i2"), ExtResource("i3"), ExtResource("i4"), ExtResource("i5"), ExtResource("i6")])
+max_health = 600
+armor = 2

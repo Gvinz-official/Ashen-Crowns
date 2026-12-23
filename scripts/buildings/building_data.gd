@@ -45,6 +45,8 @@ extends Resource
 @export var trains: Array[PackedScene] = []
 ## The altar: revives fallen heroes of its team (stage Э4).
 @export var revives_heroes: bool = false
+## The item shop: items a hero standing nearby can buy.
+@export var sells: Array[ItemData] = []
 
 @export_group("Production")
 ## Resource produced by workers assigned here (producers only).

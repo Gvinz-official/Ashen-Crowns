@@ -247,7 +247,8 @@ static func _capture_unit(u: Unit, ids: Dictionary, world: WorldMap) -> Dictiona
 		for a: AbilityData in h._cooldowns:
 			cooldowns[a.resource_path] = h._cooldowns[a]
 		d["hero"] = {"level": h.level, "xp": h.experience, "points": h.skill_points, "mana": h.mana,
-			"name": h.proper_name, "abilities": abilities, "cooldowns": cooldowns, "dead": h.is_dead}
+			"name": h.proper_name, "abilities": abilities, "cooldowns": cooldowns, "dead": h.is_dead,
+			"items": h.inventory.map(func(it: Variant) -> String: return (it as ItemData).resource_path if it else "")}
 	return d
 
 
@@ -459,6 +460,9 @@ static func _restore_hero(h: Hero, d: Dictionary) -> void:
 		h.ability_levels[load(path)] = int(d["abilities"][path])
 	for path: String in d["cooldowns"]:
 		h._cooldowns[load(path)] = float(d["cooldowns"][path])
+	var items: Array = d.get("items", [])
+	for i in mini(items.size(), Hero.INVENTORY_SIZE):
+		h.inventory[i] = load(items[i]) if items[i] != "" else null
 	h.mana = float(d["mana"])
 	if bool(d["dead"]):
 		h.restore_fallen()

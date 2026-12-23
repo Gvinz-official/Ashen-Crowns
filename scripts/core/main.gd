@@ -149,6 +149,14 @@ func _ready() -> void:
 	match_rules.game_over.connect(_on_game_over)
 	_hud.end_screen_closed.connect(func() -> void: get_tree().paused = false)
 	_hud.save_requested.connect(save_game)
+	_hud.buy_requested.connect(func(shop: Building, item: ItemData) -> void:
+		var customer := shop.find_customer()
+		var error := shop.buy(item)
+		_hud.show_message(error if error != "" else "%s покупает: %s" % [customer.get_display_name(), item.display_name]))
+	_hud.item_use_requested.connect(func(hero: Hero, slot: int) -> void:
+		var error := hero.use_item(slot)
+		if error != "":
+			_hud.show_message(error))
 	_hud.load_requested.connect(func(slot: String) -> void:
 		var error := SaveGame.load_slot(get_tree(), slot)
 		if error != "":

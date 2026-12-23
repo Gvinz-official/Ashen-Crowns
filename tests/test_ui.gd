@@ -129,9 +129,9 @@ func _run() -> void:
 	# --- Build list via hotkeys --------------------------------------------------------------------
 	_key(KEY_B)
 	await process_frame
-	_check(_hud.is_build_list_open() and _slots().size() == 6 and _slots()[11] == "Esc", "B opens the building list (with «back» on Esc)")
-	_check(_slots().values().slice(0, 5) == ["H", "L", "B", "K", "T"],
-		"buildings with their hotkeys: house H, warehouse L, barracks B, academy K, altar T")
+	_check(_hud.is_build_list_open() and _slots().size() == 7 and _slots()[11] == "Esc", "B opens the building list (with «back» on Esc)")
+	_check(_slots().values().slice(0, 6) == ["H", "L", "B", "K", "T", "Y"],
+		"buildings with their hotkeys: house H, warehouse L, barracks B, academy K, altar T, shop Y")
 	_key(KEY_ESCAPE)
 	await process_frame
 	_check(not _hud.is_build_list_open() and _slots().has(8), "Esc goes back to the orders")

@@ -74,8 +74,9 @@ func _facts(main: Node) -> Dictionary:
 	for h in world.get_heroes(Unit.PLAYER_TEAM):
 		var abilities: Array = h.ability_levels.keys().map(func(a: AbilityData) -> String: return "%s%d" % [a.display_name, h.ability_levels[a]])
 		abilities.sort()
-		heroes.append("%s %s L%d xp%d sp%d mana%d dead%s %s" % [h.data.display_name, h.proper_name, h.level, h.experience,
-			h.skill_points, roundi(h.mana), h.is_dead, ",".join(abilities)])
+		var items: Array = h.inventory.map(func(it: Variant) -> String: return (it as ItemData).display_name if it else "-")
+		heroes.append("%s %s L%d xp%d sp%d mana%d dead%s items %s %s" % [h.data.display_name, h.proper_name, h.level, h.experience,
+			h.skill_points, roundi(h.mana), h.is_dead, ",".join(items), ",".join(abilities)])
 	heroes.sort()
 	f["heroes"] = heroes
 	f["mines"] = world.get_gold_mines().map(func(m: GoldMine) -> String: return "%s:%d" % [m.center_cell, m.amount])
@@ -127,6 +128,8 @@ func _run() -> void:
 	knight.learn(knight.get_abilities()[0])
 	knight.learn(knight.get_abilities()[1])
 	knight.mana = 77.0
+	knight.add_item(load("res://data/items/sword_steel.tres"))
+	knight.add_item(load("res://data/items/potion_health.tres"))
 	var seer := world.spawn_unit(SEER_SCENE, world.free_cell_near(altar), Unit.PLAYER_TEAM) as Hero
 	seer.take_damage(100000)
 	var worker: Worker = get_nodes_in_group(&"workers")[0]

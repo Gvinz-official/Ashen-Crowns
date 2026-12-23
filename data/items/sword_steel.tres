@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/heroes/item_data.gd" id="1_script"]
+[ext_resource type="Texture2D" path="res://assets/ui/items/sword_steel.png" id="2_icon"]
+
+[resource]
+script = ExtResource("1_script")
+display_name = "Меч закалённой стали"
+description = "Пока у героя: +6 к урону."
+hotkey = "V"
+icon = ExtResource("2_icon")
+cost = 180
+use = 0
+amount = 0.0
+damage = 6
